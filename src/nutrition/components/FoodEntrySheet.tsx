@@ -8,21 +8,34 @@ export function FoodEntrySheet({
   title = "add food",
   templateBlockId,
   bulletIndex,
+  mode = "absolute",
 }: {
   date: string;
   onClose: () => void;
   title?: string;
   templateBlockId?: string;
   bulletIndex?: number;
+  /** "delta" renders the frictionless replacement-mode form (a single
+   *  signed number) instead of the full label/protein/calories form. */
+  mode?: "absolute" | "delta";
 }) {
-  const { addFoodEntry } = useNutrition();
+  const { addFoodEntry, addReplacementEntry } = useNutrition();
   const [label, setLabel] = useState("");
   const [protein, setProtein] = useState("");
   const [proteinConfidence, setProteinConfidence] = useState("");
   const [calories, setCalories] = useState("");
   const [caloriesConfidence, setCaloriesConfidence] = useState("");
+  const [delta, setDelta] = useState("");
 
   function submit() {
+    if (mode === "delta") {
+      const deltaValue = parseFloat(delta);
+      if (!Number.isNaN(deltaValue)) {
+        addReplacementEntry(date, deltaValue);
+      }
+      onClose();
+      return;
+    }
     const proteinValue = parseFloat(protein);
     const caloriesValue = parseFloat(calories);
     if (Number.isNaN(proteinValue) && Number.isNaN(caloriesValue)) {
@@ -56,6 +69,25 @@ export function FoodEntrySheet({
         </button>
       </div>
 
+      {mode === "delta" ? (
+        <div className="form">
+          <label className="field-label">
+            calories added or subtracted vs. your usual
+          </label>
+          <input
+            className="text-field delta-field"
+            inputMode="decimal"
+            placeholder="e.g. -100 or +50"
+            autoFocus
+            value={delta}
+            onChange={(e) => setDelta(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+          />
+          <button className="primary-btn" onClick={submit}>
+            log
+          </button>
+        </div>
+      ) : (
         <div className="form">
           <label className="field-label">name (optional)</label>
           <input
@@ -107,6 +139,7 @@ export function FoodEntrySheet({
             add
           </button>
         </div>
+      )}
     </Sheet>
   );
 }

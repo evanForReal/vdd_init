@@ -25,6 +25,9 @@ export function DayPage() {
     confirmPlannedItem,
     skipPlannedItem,
     assignedTemplatesForDate,
+    modeForDate,
+    deltaTargetForDate,
+    setDeltaTargetForDate,
   } = useNutrition();
 
   const today = todayISO();
@@ -32,6 +35,9 @@ export function DayPage() {
   const [weekAnchor, setWeekAnchor] = useState(weekStart(today));
   const [addingFood, setAddingFood] = useState(false);
   const [foodOpen, setFoodOpen] = useState(true);
+  // Only matters before a day has any entries yet — once modeForDate
+  // resolves to something, that locked value always wins over this.
+  const [pendingMode, setPendingMode] = useState<"absolute" | "delta">("absolute");
   // Stable for the life of this page visit so the backdrop art doesn't
   // change every time you flip days or toggle a foldout — only a real
   // navigation away and back (a fresh mount) picks a new piece.
@@ -42,12 +48,33 @@ export function DayPage() {
   const freeDay = isFreeDay(selectedDate);
   const planned = plannedItemsForDate(selectedDate);
   const templateBlocks = assignedTemplatesForDate(selectedDate);
+  const lockedMode = modeForDate(selectedDate);
+  const mode = lockedMode ?? pendingMode;
+  const deltaTarget = deltaTargetForDate(selectedDate);
 
   const totalCalories = entries.reduce((sum, e) => sum + e.calories.value, 0);
   const totalProtein = entries.reduce((sum, e) => sum + e.protein.value, 0);
   const caloriesConfidence = sumConfidence(entries.map((e) => e.calories.confidence));
   const proteinConfidence = sumConfidence(entries.map((e) => e.protein.confidence));
   const calorieTarget = state.targets.calories + extraCaloriesForDate(selectedDate);
+
+  function signed(n: number): string {
+    return n > 0 ? `+${n}` : `${n}`;
+  }
+
+  function editDeltaTarget() {
+    const input = window.prompt(
+      "today's goal (e.g. -200). leave blank to clear.",
+      deltaTarget !== undefined ? String(deltaTarget) : ""
+    );
+    if (input === null) return;
+    if (input.trim() === "") {
+      setDeltaTargetForDate(selectedDate, undefined);
+      return;
+    }
+    const parsed = parseFloat(input);
+    if (!Number.isNaN(parsed)) setDeltaTargetForDate(selectedDate, parsed);
+  }
 
   function selectDate(date: string) {
     setSelectedDate(date);
@@ -73,6 +100,30 @@ export function DayPage() {
 
       {freeDay ? (
         <div className="banner free-day-banner">free day</div>
+      ) : mode === "delta" ? (
+        <div className="nutrition-summary">
+          <div className="nutrition-summary-stat">
+            <span
+              className={`nutrition-summary-value delta-value ${
+                deltaTarget !== undefined
+                  ? totalCalories <= deltaTarget
+                    ? "delta-good"
+                    : ""
+                  : totalCalories <= 0
+                  ? "delta-good"
+                  : ""
+              }`}
+            >
+              {signed(totalCalories)}
+            </span>
+            {deltaTarget !== undefined && (
+              <span className="nutrition-summary-target">/{signed(deltaTarget)} goal</span>
+            )}
+          </div>
+          <button className="text-btn" onClick={editDeltaTarget}>
+            {deltaTarget !== undefined ? "edit goal" : "set a goal"}
+          </button>
+        </div>
       ) : (
         <div className="nutrition-summary">
           <div className="nutrition-summary-stat">
@@ -103,7 +154,7 @@ export function DayPage() {
         </div>
       )}
 
-      {planned.length > 0 && (
+      {mode !== "delta" && planned.length > 0 && (
         <div className="planned-section">
           <div className="field-label">planned</div>
           <div className="exercise-list">
@@ -138,7 +189,7 @@ export function DayPage() {
         </div>
       )}
 
-      {templateBlocks.length > 0 && (
+      {mode !== "delta" && templateBlocks.length > 0 && (
         <div className="template-block-list">
           {templateBlocks.map((block) => (
             <TemplateBlockCard
@@ -152,13 +203,34 @@ export function DayPage() {
       )}
 
       <div className="action-foldout">
-        <button
-          className="action-foldout-toggle"
-          onClick={() => setFoodOpen((o) => !o)}
-        >
-          <span>food</span>
-          <ChevronIcon className={`foldout-chevron ${foodOpen ? "open" : ""}`} />
-        </button>
+        <div className="food-section-header">
+          <button
+            className="action-foldout-toggle"
+            onClick={() => setFoodOpen((o) => !o)}
+          >
+            <span>food</span>
+            <ChevronIcon className={`foldout-chevron ${foodOpen ? "open" : ""}`} />
+          </button>
+
+          {!freeDay && (
+            <div className="mode-toggle">
+              <button
+                className={`mode-toggle-btn ${mode === "absolute" ? "active" : ""}`}
+                disabled={lockedMode !== null && lockedMode !== "absolute"}
+                onClick={() => setPendingMode("absolute")}
+              >
+                total
+              </button>
+              <button
+                className={`mode-toggle-btn ${mode === "delta" ? "active" : ""}`}
+                disabled={lockedMode !== null && lockedMode !== "delta"}
+                onClick={() => setPendingMode("delta")}
+              >
+                replacement
+              </button>
+            </div>
+          )}
+        </div>
 
         <button
           className="add-exercise-btn food-add-btn"
@@ -179,31 +251,50 @@ export function DayPage() {
             </>
           ) : (
             <div className="exercise-list">
-              {entries.map((e) => (
-                <div className="food-card" key={e.id}>
-                  <div className="food-card-main">
-                    <span className="food-card-label">{e.label}</span>
-                    <span className="food-card-macros">
-                      {summarize(e.calories.value, e.calories.confidence)} kcal ·{" "}
-                      {summarize(e.protein.value, e.protein.confidence)}g protein
+              {entries.map((e) =>
+                e.kind === "delta" ? (
+                  <div className="food-card delta-card" key={e.id}>
+                    <span
+                      className={`delta-card-value ${
+                        e.calories.value <= 0 ? "delta-good" : ""
+                      }`}
+                    >
+                      {signed(e.calories.value)}
                     </span>
+                    <button
+                      className="icon-btn subtle"
+                      onClick={() => removeFoodEntry(e.id)}
+                      aria-label="Remove entry"
+                    >
+                      ✕
+                    </button>
                   </div>
-                  <button
-                    className="icon-btn subtle"
-                    onClick={() => removeFoodEntry(e.id)}
-                    aria-label="Remove entry"
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
+                ) : (
+                  <div className="food-card" key={e.id}>
+                    <div className="food-card-main">
+                      <span className="food-card-label">{e.label}</span>
+                      <span className="food-card-macros">
+                        {summarize(e.calories.value, e.calories.confidence)} kcal ·{" "}
+                        {summarize(e.protein.value, e.protein.confidence)}g protein
+                      </span>
+                    </div>
+                    <button
+                      className="icon-btn subtle"
+                      onClick={() => removeFoodEntry(e.id)}
+                      aria-label="Remove entry"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )
+              )}
               <ArtworkPanel seed={daySeed} />
             </div>
           ))}
       </div>
 
       {addingFood && (
-        <FoodEntrySheet date={selectedDate} onClose={() => setAddingFood(false)} />
+        <FoodEntrySheet date={selectedDate} onClose={() => setAddingFood(false)} mode={mode} />
       )}
     </div>
   );

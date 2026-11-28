@@ -12,6 +12,7 @@ const DEFAULT_STATE: NutritionState = {
   templates: [],
   plannedDays: [],
   assignedTemplates: [],
+  dayDeltaTargets: [],
 };
 
 // Templates used to carry per-item macro objects ({label, protein,
@@ -42,6 +43,7 @@ export function loadNutritionState(): NutritionState {
       })),
       plannedDays: parsed.plannedDays ?? [],
       assignedTemplates: parsed.assignedTemplates ?? [],
+      dayDeltaTargets: parsed.dayDeltaTargets ?? [],
     };
   } catch {
     return DEFAULT_STATE;

@@ -48,6 +48,12 @@ interface NutritionContextValue {
     templateTag?: { templateBlockId: string; bulletIndex: number }
   ) => void;
   removeFoodEntry: (id: string) => void;
+  /** Derives a day's logging mode from what's already logged for it — null
+   *  means unlocked (no entries yet, either mode is still available). */
+  modeForDate: (date: string) => "absolute" | "delta" | null;
+  addReplacementEntry: (date: string, delta: number) => void;
+  deltaTargetForDate: (date: string) => number | undefined;
+  setDeltaTargetForDate: (date: string, target: number | undefined) => void;
   commentsForDate: (date: string) => DayComment[];
   addComment: (date: string, title: string, description: string) => void;
   boostCountLast7Days: (fromDate: string) => number;
@@ -129,6 +135,51 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
 
   function removeFoodEntry(id: string) {
     setState((s) => ({ ...s, entries: s.entries.filter((e) => e.id !== id) }));
+  }
+
+  // One day can only be logged one way at a time — "replacement mode" is a
+  // genuinely different mental model (signed deltas, not totals) and mixing
+  // the two within a day would make the day's summary meaningless. Rather
+  // than store the lock separately (and risk it drifting from what's
+  // actually logged), it's derived live from the entries themselves: no
+  // entries yet means unlocked, otherwise whichever kind is already there
+  // wins.
+  function modeForDate(date: string): "absolute" | "delta" | null {
+    const dayEntries = entriesForDate(date);
+    if (dayEntries.length === 0) return null;
+    return dayEntries.some((e) => e.kind === "delta") ? "delta" : "absolute";
+  }
+
+  // Replacement-mode entries skip the label/protein/confidence machinery
+  // entirely — just a signed calorie delta, by design, to keep logging as
+  // frictionless as the feature's whole point requires.
+  function addReplacementEntry(date: string, delta: number) {
+    const entry: FoodEntry = {
+      id: uid(),
+      date,
+      label: "",
+      protein: { value: 0 },
+      calories: { value: delta },
+      createdAt: Date.now(),
+      kind: "delta",
+    };
+    setState((s) => ({ ...s, entries: [...s.entries, entry] }));
+  }
+
+  function deltaTargetForDate(date: string): number | undefined {
+    return state.dayDeltaTargets.find((d) => d.date === date)?.target;
+  }
+
+  function setDeltaTargetForDate(date: string, target: number | undefined) {
+    setState((s) => ({
+      ...s,
+      dayDeltaTargets:
+        target === undefined
+          ? s.dayDeltaTargets.filter((d) => d.date !== date)
+          : s.dayDeltaTargets.some((d) => d.date === date)
+          ? s.dayDeltaTargets.map((d) => (d.date === date ? { ...d, target } : d))
+          : [...s.dayDeltaTargets, { date, target }],
+    }));
   }
 
   function commentsForDate(date: string) {
@@ -381,6 +432,10 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     entriesForDate,
     addFoodEntry,
     removeFoodEntry,
+    modeForDate,
+    addReplacementEntry,
+    deltaTargetForDate,
+    setDeltaTargetForDate,
     commentsForDate,
     addComment,
     boostCountLast7Days,
