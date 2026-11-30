@@ -88,12 +88,33 @@ export interface PlannedDay {
   items: PlannedItem[];
 }
 
-/** An optional, user-set goal for a replacement-mode day — e.g. -200 means
- *  "aim to net 200 fewer calories than usual via replacements today." Not
- *  required; a day can run in delta mode with no target at all. */
+/** A manual override of a single day's replacement-mode goal — takes
+ *  priority over whatever a weight goal (below) would otherwise suggest for
+ *  that day. Set from the Day page itself, for "today specifically is
+ *  different" cases; the real goal-setting surface is WeightGoal. */
 export interface DayDeltaTarget {
   date: string;
   target: number;
+}
+
+export type GoalTimescale = "week" | "month" | "quarter";
+
+/**
+ * A weight-change goal over a rolling period starting at `startDate` —
+ * settable from the Targets tab, independent of any particular day or mode.
+ * `weightLbs` is signed (negative = loss, the routine case). The
+ * equivalent calorie deficit is derived from it (see CALORIES_PER_LB in
+ * NutritionContext) rather than stored, so the conversion lives in one
+ * place. Multiple goals across different timescales (and even the same
+ * timescale) can be active at once — each tracks its own progress
+ * independently against the same underlying replacement-mode entries.
+ */
+export interface WeightGoal {
+  id: string;
+  timescale: GoalTimescale;
+  weightLbs: number;
+  startDate: string; // ISO date
+  createdAt: number;
 }
 
 export interface NutritionState {
@@ -107,4 +128,5 @@ export interface NutritionState {
   plannedDays: PlannedDay[];
   assignedTemplates: AssignedTemplate[];
   dayDeltaTargets: DayDeltaTarget[];
+  weightGoals: WeightGoal[];
 }

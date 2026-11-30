@@ -28,6 +28,7 @@ export function DayPage() {
     modeForDate,
     deltaTargetForDate,
     setDeltaTargetForDate,
+    hasManualDeltaOverride,
   } = useNutrition();
 
   const today = todayISO();
@@ -51,6 +52,7 @@ export function DayPage() {
   const lockedMode = modeForDate(selectedDate);
   const mode = lockedMode ?? pendingMode;
   const deltaTarget = deltaTargetForDate(selectedDate);
+  const isManualTarget = hasManualDeltaOverride(selectedDate);
 
   const totalCalories = entries.reduce((sum, e) => sum + e.calories.value, 0);
   const totalProtein = entries.reduce((sum, e) => sum + e.protein.value, 0);
@@ -64,7 +66,7 @@ export function DayPage() {
 
   function editDeltaTarget() {
     const input = window.prompt(
-      "today's goal (e.g. -200). leave blank to clear.",
+      "override today's goal (e.g. -200). leave blank to go back to the suggested goal from your active weight goals, if any.",
       deltaTarget !== undefined ? String(deltaTarget) : ""
     );
     if (input === null) return;
@@ -117,11 +119,13 @@ export function DayPage() {
               {signed(totalCalories)}
             </span>
             {deltaTarget !== undefined && (
-              <span className="nutrition-summary-target">/{signed(deltaTarget)} goal</span>
+              <span className="nutrition-summary-target">
+                /{signed(deltaTarget)} {isManualTarget ? "goal" : "suggested"}
+              </span>
             )}
           </div>
           <button className="text-btn" onClick={editDeltaTarget}>
-            {deltaTarget !== undefined ? "edit goal" : "set a goal"}
+            {deltaTarget !== undefined ? "override" : "set a goal"}
           </button>
         </div>
       ) : (

@@ -11,11 +11,13 @@ import type {
   ConfidenceValue,
   DayComment,
   FoodEntry,
+  GoalTimescale,
   MealTemplate,
   NutritionState,
   NutritionTargets,
   PlannedItem,
   ProgressPhotoMeta,
+  WeightGoal,
 } from "../types";
 import {
   deletePhotoBlob,
@@ -24,7 +26,12 @@ import {
   saveNutritionState,
   savePhotoBlob,
 } from "../storage";
-import { addDays, daysBetween, weekdayIndex } from "../../utils/date";
+import { addDays, addMonths, daysBetween, weekdayIndex } from "../../utils/date";
+
+// The standard rule-of-thumb conversion (not a precise physiological
+// constant) — lives in one place so weight <-> calorie-deficit math is
+// never duplicated or allowed to drift between call sites.
+export const CALORIES_PER_LB = 3500;
 
 function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -54,6 +61,15 @@ interface NutritionContextValue {
   addReplacementEntry: (date: string, delta: number) => void;
   deltaTargetForDate: (date: string) => number | undefined;
   setDeltaTargetForDate: (date: string, target: number | undefined) => void;
+  hasManualDeltaOverride: (date: string) => boolean;
+  weightGoals: WeightGoal[];
+  addWeightGoal: (timescale: GoalTimescale, weightLbs: number, startDate: string) => void;
+  removeWeightGoal: (id: string) => void;
+  activeGoalsForDate: (date: string) => WeightGoal[];
+  goalProgress: (
+    goal: WeightGoal,
+    asOf: string
+  ) => { target: number; achieved: number; daysTotal: number; daysRemaining: number; periodEndDate: string };
   commentsForDate: (date: string) => DayComment[];
   addComment: (date: string, title: string, description: string) => void;
   boostCountLast7Days: (fromDate: string) => number;
@@ -166,7 +182,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, entries: [...s.entries, entry] }));
   }
 
-  function deltaTargetForDate(date: string): number | undefined {
+  function manualDeltaTargetForDate(date: string): number | undefined {
     return state.dayDeltaTargets.find((d) => d.date === date)?.target;
   }
 
@@ -180,6 +196,81 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
           ? s.dayDeltaTargets.map((d) => (d.date === date ? { ...d, target } : d))
           : [...s.dayDeltaTargets, { date, target }],
     }));
+  }
+
+  function hasManualDeltaOverride(date: string): boolean {
+    return manualDeltaTargetForDate(date) !== undefined;
+  }
+
+  // ---------- Weight goals ----------
+  // A goal is set once, on its own (Targets tab, not any particular day),
+  // over a rolling period starting at `startDate` — a "week" goal set today
+  // runs for the next 7 days, not to the nearest calendar-week boundary.
+  // Multiple goals, even overlapping ones across different timescales, can
+  // be active at once; each tracks its own progress independently.
+
+  function goalPeriodEndDate(goal: WeightGoal): string {
+    if (goal.timescale === "week") return addDays(goal.startDate, 7);
+    if (goal.timescale === "month") return addMonths(goal.startDate, 1);
+    return addMonths(goal.startDate, 3);
+  }
+
+  function addWeightGoal(timescale: GoalTimescale, weightLbs: number, startDate: string) {
+    const goal: WeightGoal = {
+      id: uid(),
+      timescale,
+      weightLbs,
+      startDate,
+      createdAt: Date.now(),
+    };
+    setState((s) => ({ ...s, weightGoals: [...s.weightGoals, goal] }));
+  }
+
+  function removeWeightGoal(id: string) {
+    setState((s) => ({ ...s, weightGoals: s.weightGoals.filter((g) => g.id !== id) }));
+  }
+
+  function activeGoalsForDate(date: string): WeightGoal[] {
+    return state.weightGoals.filter(
+      (g) => date >= g.startDate && date < goalPeriodEndDate(g)
+    );
+  }
+
+  // Sum of replacement-mode entries in [start, endExclusive) — the shared
+  // ledger every goal reads progress from; goals never store their own
+  // copy of "how much has been achieved."
+  function deltaSumInRange(start: string, endExclusive: string): number {
+    return state.entries
+      .filter((e) => e.kind === "delta" && e.date >= start && e.date < endExclusive)
+      .reduce((sum, e) => sum + e.calories.value, 0);
+  }
+
+  function goalProgress(goal: WeightGoal, asOf: string) {
+    const periodEnd = goalPeriodEndDate(goal);
+    const target = goal.weightLbs * CALORIES_PER_LB;
+    const achieved = deltaSumInRange(goal.startDate, addDays(asOf, 1) < periodEnd ? addDays(asOf, 1) : periodEnd);
+    const daysTotal = daysBetween(goal.startDate, periodEnd);
+    const daysRemaining = Math.max(0, daysBetween(asOf, periodEnd));
+    return { target, achieved, daysTotal, daysRemaining, periodEndDate: periodEnd };
+  }
+
+  // The most granular active goal (week beats month beats quarter) sets
+  // today's nudge — the most immediate timescale is the most actionable,
+  // and it adapts to how the period has actually gone so far: if you're
+  // behind, what's left gets a little harder; if you're ahead, it relaxes.
+  // Never punitive, never a hard wall — just the honest remaining math.
+  function suggestedDeltaTargetForDate(date: string): number | undefined {
+    const active = activeGoalsForDate(date);
+    if (active.length === 0) return undefined;
+    const order: GoalTimescale[] = ["week", "month", "quarter"];
+    const goal = active.sort((a, b) => order.indexOf(a.timescale) - order.indexOf(b.timescale))[0];
+    const { target, achieved, periodEndDate } = goalProgress(goal, addDays(date, -1));
+    const daysRemainingFromToday = Math.max(1, daysBetween(date, periodEndDate));
+    return Math.round((target - achieved) / daysRemainingFromToday);
+  }
+
+  function deltaTargetForDate(date: string): number | undefined {
+    return manualDeltaTargetForDate(date) ?? suggestedDeltaTargetForDate(date);
   }
 
   function commentsForDate(date: string) {
@@ -436,6 +527,12 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     addReplacementEntry,
     deltaTargetForDate,
     setDeltaTargetForDate,
+    hasManualDeltaOverride,
+    weightGoals: state.weightGoals,
+    addWeightGoal,
+    removeWeightGoal,
+    activeGoalsForDate,
+    goalProgress,
     commentsForDate,
     addComment,
     boostCountLast7Days,

@@ -1521,6 +1521,67 @@ body.sheet-open .app-main {
   text-align: center;
 }
 
+/* ---------- Weight goals (targets tab) ---------- */
+
+.goals-section {
+  margin-top: 28px;
+}
+
+.goals-hint {
+  font-size: 12px;
+  color: var(--text-faint);
+  margin: 4px 0 14px;
+  line-height: 1.5;
+}
+
+.goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.goal-timescale-toggle {
+  align-self: flex-start;
+}
+
+.goal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goal-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(155deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-lift);
+}
+
+.goal-card-inactive {
+  opacity: 0.55;
+}
+
+.goal-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.goal-card-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.goal-card-sub {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
 /* ---------- Plan tab ---------- */
 
 .planned-section {
