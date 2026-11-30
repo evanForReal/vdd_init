@@ -1,11 +1,27 @@
 import { useState } from "react";
-import { useNutrition } from "../context/NutritionContext";
+import { CALORIES_PER_LB, useNutrition } from "../context/NutritionContext";
 import { ArtworkPanel } from "../../components/ArtworkPanel";
+import { todayISO } from "../../utils/date";
+import type { GoalTimescale } from "../types";
+
+const TIMESCALE_LABELS: Record<GoalTimescale, string> = {
+  week: "week",
+  month: "month",
+  quarter: "quarter",
+};
+
+const TIMESCALES: GoalTimescale[] = ["week", "month", "quarter"];
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : `${n}`;
+}
 
 export function TargetsPage() {
-  const { state, setTargets } = useNutrition();
+  const { state, setTargets, addWeightGoal, removeWeightGoal, goalProgress } = useNutrition();
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
+  const [newTimescale, setNewTimescale] = useState<GoalTimescale>("week");
+  const [newWeightLbs, setNewWeightLbs] = useState("");
 
   function save() {
     const caloriesValue = parseFloat(calories);
@@ -17,6 +33,16 @@ export function TargetsPage() {
         : proteinValue,
     });
   }
+
+  function submitGoal() {
+    const lbs = parseFloat(newWeightLbs);
+    if (Number.isNaN(lbs)) return;
+    addWeightGoal(newTimescale, lbs, todayISO());
+    setNewWeightLbs("");
+  }
+
+  const today = todayISO();
+  const goals = [...state.weightGoals].sort((a, b) => b.createdAt - a.createdAt);
 
   return (
     <div className="page">
@@ -46,6 +72,74 @@ export function TargetsPage() {
         <button className="primary-btn" onClick={save}>
           save
         </button>
+      </div>
+
+      <div className="goals-section">
+        <div className="field-label">weight goals</div>
+        <p className="goals-hint">
+          a signed weight change (negative = loss, the routine case) over a
+          rolling period starting today — converted to a calorie deficit at
+          ~{CALORIES_PER_LB} kcal/lb. drives the suggested daily goal shown
+          on the day page while it's active; you can still override any
+          specific day from there.
+        </p>
+
+        <div className="goal-form">
+          <div className="mode-toggle goal-timescale-toggle">
+            {TIMESCALES.map((ts) => (
+              <button
+                key={ts}
+                className={`mode-toggle-btn ${newTimescale === ts ? "active" : ""}`}
+                onClick={() => setNewTimescale(ts)}
+              >
+                {TIMESCALE_LABELS[ts]}
+              </button>
+            ))}
+          </div>
+          <div className="value-confidence-row">
+            <input
+              className="text-field"
+              inputMode="decimal"
+              placeholder="e.g. -2 (lbs)"
+              value={newWeightLbs}
+              onChange={(e) => setNewWeightLbs(e.target.value)}
+            />
+            <button className="primary-btn" onClick={submitGoal}>
+              add goal
+            </button>
+          </div>
+        </div>
+
+        {goals.length === 0 ? (
+          <p className="goals-hint">no weight goals set yet.</p>
+        ) : (
+          <div className="goal-list">
+            {goals.map((g) => {
+              const { target, achieved, daysRemaining, periodEndDate } = goalProgress(g, today);
+              const active = today >= g.startDate && today < periodEndDate;
+              return (
+                <div className={`goal-card ${active ? "" : "goal-card-inactive"}`} key={g.id}>
+                  <div className="goal-card-main">
+                    <span className="goal-card-title">
+                      {signed(g.weightLbs)} lb / {TIMESCALE_LABELS[g.timescale]}
+                    </span>
+                    <span className="goal-card-sub">
+                      {signed(target)} kcal goal · {signed(achieved)} so far
+                      {active ? ` · ${daysRemaining}d left` : " · ended"}
+                    </span>
+                  </div>
+                  <button
+                    className="icon-btn subtle"
+                    onClick={() => removeWeightGoal(g.id)}
+                    aria-label="Remove goal"
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <ArtworkPanel seed="nutrition-targets" categories={["abstract"]} />

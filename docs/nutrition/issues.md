@@ -29,10 +29,12 @@ design and none were ruled out permanently:
 No decision needed until there's a concrete reason to want the data (e.g.
 wanting to see swap patterns by meal). Don't add tagging speculatively.
 
-### ISSUE-2 — monthly goal-setting architecture, flexible by design
-**Status:** deferred, explicitly out of scope for the v1 shipped
-**Area:** future nutrition work, builds on `dayDeltaTargets` in
-`src/nutrition/types.ts`
+### ISSUE-2 — goal-setting architecture, flexible by design
+**Status:** partially built — weight/timescale goals shipped; habit-log and
+adaptive learning still deferred
+**Area:** `src/nutrition/types.ts` (`WeightGoal`), `NutritionContext.tsx`
+(`addWeightGoal`, `activeGoalsForDate`, `goalProgress`,
+`suggestedDeltaTargetForDate`), Targets tab
 
 The long-term vision described during design, recorded here in full so it
 isn't lost:
@@ -51,16 +53,29 @@ isn't lost:
   identify "fluff" in your own routine and nudge load toward it, rather
   than applying a flat, undifferentiated deficit across every meal.
 
-**Why this is deferred, not built:** this is a genuinely different system
-from day-to-day logging — it needs goal math (monthly target → daily
-target translation), a habit-log data model, and eventually some kind of
-pattern-learning logic. None of that should be built speculatively ahead
-of the core logging feature actually being lived with.
+**What's now built:** `WeightGoal` — set from the Targets tab, independent
+of any day or mode. A signed lbs amount over a rolling week/month/quarter,
+converted to a calorie-deficit target at `CALORIES_PER_LB` (3500).
+Multiple goals across (and within) timescales can be active simultaneously,
+each tracking its own progress against the same shared replacement-mode
+entries. The Day page's suggested daily nudge is derived from whichever
+active goal is most granular (week beats month beats quarter) and adapts
+to progress so far — `(target - achieved so far) / days remaining` — so a
+rough day doesn't create an impossible target tomorrow, and an easy day
+doesn't waste the slack. A manual per-day override (`dayDeltaTargets`,
+the original v1 mechanism) still takes priority over the suggestion when
+set, for "today specifically is different" cases.
 
-**What v1 already does to stay compatible with this later:** the
-`dayDeltaTargets` field added for the optional per-day goal
-(`deltaTargetForDate` / `setDeltaTargetForDate` in `NutritionContext.tsx`)
-is intentionally just `{date, target}` — it doesn't care whether a target
-was typed in by hand or computed by a future monthly-goal translator. When
-this system gets built, it can populate the same field programmatically
-instead of needing a new one.
+**Still deferred, genuinely not built:**
+- The habit-log (free-text noticed-pattern entries like "3 oat lattes").
+- Any adaptive/learning system that uses logged habits to suggest *where*
+  to concentrate a deficit, rather than spreading it evenly across days.
+- Reconciling overlapping goals across timescales — e.g. if a week and a
+  month goal disagree about how things are going, nothing currently
+  surfaces that tension; each is just shown independently on the Targets
+  tab.
+
+None of the deferred pieces should be built speculatively — wait for a
+concrete reason (the habit log in particular needs real example data from
+actually living with the goal system before its shape is worth guessing at).
+
