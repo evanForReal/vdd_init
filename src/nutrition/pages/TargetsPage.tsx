@@ -17,7 +17,14 @@ function signed(n: number): string {
 }
 
 export function TargetsPage() {
-  const { state, setTargets, addWeightGoal, removeWeightGoal, goalProgress } = useNutrition();
+  const {
+    state,
+    setTargets,
+    addWeightGoal,
+    removeWeightGoal,
+    goalProgress,
+    avoidedCaloriesForPeriod,
+  } = useNutrition();
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
   const [newTimescale, setNewTimescale] = useState<GoalTimescale>("week");
@@ -159,6 +166,25 @@ export function TargetsPage() {
             })}
           </div>
         )}
+      </div>
+
+      <div className="goals-section">
+        <div className="field-label">calories avoided</div>
+        <p className="goals-hint">
+          foods you tagged "avoided" when adding them — logged to the day's
+          stream for the record, but excluded from every normal total. this
+          is the only place their numbers count.
+        </p>
+        <div className="nutrition-summary avoided-summary">
+          {TIMESCALES.map((ts) => (
+            <div className="nutrition-summary-stat" key={ts}>
+              <span className="nutrition-summary-value delta-value delta-good">
+                {signed(avoidedCaloriesForPeriod(ts))}
+              </span>
+              <span className="nutrition-summary-target">this {TIMESCALE_LABELS[ts]}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <ArtworkPanel seed="nutrition-targets" categories={["abstract"]} />

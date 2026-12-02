@@ -77,3 +77,17 @@ export function weekDates(mondayISO: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(mondayISO, i));
 }
 
+/** The 1st of the calendar month containing this date. */
+export function monthStart(iso: string): string {
+  const d = parseISODate(iso);
+  d.setDate(1);
+  return toISODate(d);
+}
+
+/** The 1st day of the calendar quarter (Jan/Apr/Jul/Oct 1) containing this date. */
+export function quarterStart(iso: string): string {
+  const d = parseISODate(iso);
+  d.setMonth(Math.floor(d.getMonth() / 3) * 3, 1);
+  return toISODate(d);
+}
+

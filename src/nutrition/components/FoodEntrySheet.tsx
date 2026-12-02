@@ -26,6 +26,7 @@ export function FoodEntrySheet({
   const [calories, setCalories] = useState("");
   const [caloriesConfidence, setCaloriesConfidence] = useState("");
   const [delta, setDelta] = useState("");
+  const [avoided, setAvoided] = useState(false);
 
   function submit() {
     if (mode === "delta") {
@@ -55,7 +56,8 @@ export function FoodEntrySheet({
       },
       templateBlockId !== undefined && bulletIndex !== undefined
         ? { templateBlockId, bulletIndex }
-        : undefined
+        : undefined,
+      avoided
     );
     onClose();
   }
@@ -134,6 +136,15 @@ export function FoodEntrySheet({
               onChange={(e) => setCaloriesConfidence(e.target.value)}
             />
           </div>
+
+          <label className="day-complete-toggle avoided-toggle">
+            <input
+              type="checkbox"
+              checked={avoided}
+              onChange={(e) => setAvoided(e.target.checked)}
+            />
+            <span>avoided — didn't eat this; won't count toward any total</span>
+          </label>
 
           <button className="primary-btn" onClick={submit}>
             add

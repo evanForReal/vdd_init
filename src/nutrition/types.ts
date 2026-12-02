@@ -23,6 +23,13 @@ export interface FoodEntry {
    * silently get out of sync with what's actually logged.
    */
   kind?: "delta";
+  /**
+   * True for a food you decided NOT to eat — logged to the day's stream as
+   * a record, but its calories/protein must never count toward any normal
+   * sum (day totals, template-block consumed, targets). The only place its
+   * numbers count is the "calories avoided" aggregate on the Targets tab.
+   */
+  avoided?: boolean;
 }
 
 export interface DayComment {
