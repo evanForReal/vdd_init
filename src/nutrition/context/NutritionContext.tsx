@@ -77,6 +77,12 @@ interface NutritionContextValue {
   pressCalorieBoost: (date: string, amount?: number) => void;
   isFreeDay: (date: string) => boolean;
   markFreeDay: (date: string) => void;
+  isDayComplete: (date: string) => boolean;
+  setDayComplete: (date: string, complete: boolean) => void;
+  /** Of the given dates, only the ones marked complete — the set any
+   *  multi-day statistic (average daily calories, etc.) should be computed
+   *  over, so an in-progress day never quietly drags down an average. */
+  completeDatesIn: (dates: string[]) => string[];
   photos: ProgressPhotoMeta[];
   addPhoto: (date: string, blob: Blob) => Promise<void>;
   removePhoto: (id: string) => Promise<void>;
@@ -324,6 +330,28 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     }));
   }
 
+  function isDayComplete(date: string): boolean {
+    return state.completedDays.some((d) => d.date === date);
+  }
+
+  // A plain toggle, not derived from anything else — completeness is a
+  // judgment call only you can make ("I'm done logging today"), so unlike
+  // modeForDate it's never inferred from what's already logged.
+  function setDayComplete(date: string, complete: boolean) {
+    setState((s) => ({
+      ...s,
+      completedDays: complete
+        ? s.completedDays.some((d) => d.date === date)
+          ? s.completedDays
+          : [...s.completedDays, { date }]
+        : s.completedDays.filter((d) => d.date !== date),
+    }));
+  }
+
+  function completeDatesIn(dates: string[]): string[] {
+    return dates.filter((date) => isDayComplete(date));
+  }
+
   function createTemplate(name: string, items: string[]) {
     const template: MealTemplate = {
       id: uid(),
@@ -540,6 +568,9 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     pressCalorieBoost,
     isFreeDay,
     markFreeDay,
+    isDayComplete,
+    setDayComplete,
+    completeDatesIn,
     photos,
     addPhoto,
     removePhoto,

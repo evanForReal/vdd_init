@@ -79,3 +79,17 @@ None of the deferred pieces should be built speculatively — wait for a
 concrete reason (the habit log in particular needs real example data from
 actually living with the goal system before its shape is worth guessing at).
 
+### ISSUE-3 — no analytics view yet consumes day completeness
+**Status:** deferred (the flag exists; nothing reads it yet)
+**Area:** `src/nutrition/types.ts` (`CompletedDay`), `NutritionContext.tsx`
+(`isDayComplete`, `setDayComplete`, `completeDatesIn`), Day page checkbox
+
+A day can now be marked "complete" by hand, and `completeDatesIn(dates)`
+exists specifically so a future multi-day statistic (average daily
+calories, adherence rate, whatever gets built) can filter down to only
+days that should count before computing anything. But there is currently
+**no statistics/analytics view in this app at all** — the flag has no
+consumer yet. Don't build a stats page speculatively; build one when
+there's a concrete stat worth showing, and have it call `completeDatesIn`
+rather than re-deriving "which days count" on its own.
+
