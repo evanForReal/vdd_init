@@ -29,6 +29,8 @@ export function DayPage() {
     deltaTargetForDate,
     setDeltaTargetForDate,
     hasManualDeltaOverride,
+    isDayComplete,
+    setDayComplete,
   } = useNutrition();
 
   const today = todayISO();
@@ -97,6 +99,15 @@ export function DayPage() {
         onPrevWeek={() => setWeekAnchor((w) => addDays(w, -7))}
         onNextWeek={() => setWeekAnchor((w) => addDays(w, 7))}
       />
+
+      <label className="day-complete-toggle">
+        <input
+          type="checkbox"
+          checked={isDayComplete(selectedDate)}
+          onChange={(e) => setDayComplete(selectedDate, e.target.checked)}
+        />
+        <span>day complete</span>
+      </label>
 
       <ActionFoldout date={selectedDate} />
 

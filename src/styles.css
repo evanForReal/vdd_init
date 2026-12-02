@@ -1521,6 +1521,28 @@ body.sheet-open .app-main {
   text-align: center;
 }
 
+/* ---------- Day completeness (day tab) ---------- */
+
+.day-complete-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.day-complete-toggle input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent-strong);
+}
+
+.day-complete-toggle:has(input:checked) {
+  color: var(--text);
+}
+
 /* ---------- Weight goals (targets tab) ---------- */
 
 .goals-section {

@@ -117,6 +117,18 @@ export interface WeightGoal {
   createdAt: number;
 }
 
+/**
+ * Marks a day's logging as finished — set once, by hand, when you're done
+ * entering food for that day, not automatically inferred. Days without
+ * this flag should be excluded from any statistics computed across
+ * multiple days (e.g. average daily calories): a day you haven't finished
+ * logging yet isn't a real data point, it's a partial number that would
+ * just quietly bias the average low.
+ */
+export interface CompletedDay {
+  date: string;
+}
+
 export interface NutritionState {
   targets: NutritionTargets;
   entries: FoodEntry[];
@@ -129,4 +141,5 @@ export interface NutritionState {
   assignedTemplates: AssignedTemplate[];
   dayDeltaTargets: DayDeltaTarget[];
   weightGoals: WeightGoal[];
+  completedDays: CompletedDay[];
 }
