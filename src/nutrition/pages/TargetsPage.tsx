@@ -21,6 +21,10 @@ export function TargetsPage() {
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
   const [newTimescale, setNewTimescale] = useState<GoalTimescale>("week");
+  // Phone number keypads often have no minus key, so the field below only
+  // ever takes a magnitude — sign is this separate toggle instead, default
+  // "lose" since that's the routine case the whole feature is built around.
+  const [goalSign, setGoalSign] = useState<"lose" | "gain">("lose");
   const [newWeightLbs, setNewWeightLbs] = useState("");
 
   function save() {
@@ -35,8 +39,9 @@ export function TargetsPage() {
   }
 
   function submitGoal() {
-    const lbs = parseFloat(newWeightLbs);
-    if (Number.isNaN(lbs)) return;
+    const magnitude = Math.abs(parseFloat(newWeightLbs));
+    if (Number.isNaN(magnitude)) return;
+    const lbs = goalSign === "lose" ? -magnitude : magnitude;
     addWeightGoal(newTimescale, lbs, todayISO());
     setNewWeightLbs("");
   }
@@ -77,11 +82,11 @@ export function TargetsPage() {
       <div className="goals-section">
         <div className="field-label">weight goals</div>
         <p className="goals-hint">
-          a signed weight change (negative = loss, the routine case) over a
-          rolling period starting today — converted to a calorie deficit at
-          ~{CALORIES_PER_LB} kcal/lb. drives the suggested daily goal shown
-          on the day page while it's active; you can still override any
-          specific day from there.
+          a weight change (losing is the routine case) over a rolling period
+          starting today — converted to a calorie deficit at ~{CALORIES_PER_LB}{" "}
+          kcal/lb. drives the suggested daily goal shown on the day page
+          while it's active; you can still override any specific day from
+          there.
         </p>
 
         <div className="goal-form">
@@ -96,11 +101,25 @@ export function TargetsPage() {
               </button>
             ))}
           </div>
+          <div className="mode-toggle goal-sign-toggle">
+            <button
+              className={`mode-toggle-btn ${goalSign === "lose" ? "active" : ""}`}
+              onClick={() => setGoalSign("lose")}
+            >
+              lose
+            </button>
+            <button
+              className={`mode-toggle-btn ${goalSign === "gain" ? "active" : ""}`}
+              onClick={() => setGoalSign("gain")}
+            >
+              gain
+            </button>
+          </div>
           <div className="value-confidence-row">
             <input
               className="text-field"
               inputMode="decimal"
-              placeholder="e.g. -2 (lbs)"
+              placeholder="e.g. 2 (lbs)"
               value={newWeightLbs}
               onChange={(e) => setNewWeightLbs(e.target.value)}
             />

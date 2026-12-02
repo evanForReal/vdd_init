@@ -1567,6 +1567,10 @@ body.sheet-open .app-main {
   align-self: flex-start;
 }
 
+.goal-sign-toggle {
+  align-self: flex-start;
+}
+
 .goal-list {
   display: flex;
   flex-direction: column;
