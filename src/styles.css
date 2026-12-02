@@ -1448,6 +1448,25 @@ body.sheet-open .app-main {
   color: var(--text-dim);
 }
 
+.avoided-card {
+  opacity: 0.75;
+  border-style: dashed;
+}
+
+.avoided-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  vertical-align: middle;
+}
+
 /* ---------- Replacement mode (nutrition) ---------- */
 
 .food-section-header {

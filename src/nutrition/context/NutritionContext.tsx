@@ -26,7 +26,7 @@ import {
   saveNutritionState,
   savePhotoBlob,
 } from "../storage";
-import { addDays, addMonths, daysBetween, weekdayIndex } from "../../utils/date";
+import { addDays, addMonths, daysBetween, monthStart, quarterStart, todayISO, weekStart, weekdayIndex } from "../../utils/date";
 
 // The standard rule-of-thumb conversion (not a precise physiological
 // constant) — lives in one place so weight <-> calorie-deficit math is
@@ -52,7 +52,8 @@ interface NutritionContextValue {
     label: string,
     protein: ConfidenceValue,
     calories: ConfidenceValue,
-    templateTag?: { templateBlockId: string; bulletIndex: number }
+    templateTag?: { templateBlockId: string; bulletIndex: number },
+    avoided?: boolean
   ) => void;
   removeFoodEntry: (id: string) => void;
   /** Derives a day's logging mode from what's already logged for it — null
@@ -70,6 +71,9 @@ interface NutritionContextValue {
     goal: WeightGoal,
     asOf: string
   ) => { target: number; achieved: number; daysTotal: number; daysRemaining: number; periodEndDate: string };
+  /** Sum of calories.value across avoided-tagged entries since the start
+   *  of the current calendar week/month/quarter (inclusive of today). */
+  avoidedCaloriesForPeriod: (timescale: GoalTimescale) => number;
   commentsForDate: (date: string) => DayComment[];
   addComment: (date: string, title: string, description: string) => void;
   boostCountLast7Days: (fromDate: string) => number;
@@ -141,7 +145,8 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     label: string,
     protein: ConfidenceValue,
     calories: ConfidenceValue,
-    templateTag?: { templateBlockId: string; bulletIndex: number }
+    templateTag?: { templateBlockId: string; bulletIndex: number },
+    avoided?: boolean
   ) {
     const entry: FoodEntry = {
       id: uid(),
@@ -151,6 +156,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
       calories,
       createdAt: Date.now(),
       ...templateTag,
+      ...(avoided ? { avoided: true } : {}),
     };
     setState((s) => ({ ...s, entries: [...s.entries, entry] }));
   }
@@ -279,6 +285,22 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     return manualDeltaTargetForDate(date) ?? suggestedDeltaTargetForDate(date);
   }
 
+  // Calendar-aligned (not goal-anchored, unlike WeightGoal's rolling
+  // periods) — "this week/month/quarter" the way a person would normally
+  // mean it, since there's no user-chosen start date for this aggregate.
+  function avoidedCaloriesForPeriod(timescale: GoalTimescale): number {
+    const today = todayISO();
+    const start =
+      timescale === "week"
+        ? weekStart(today)
+        : timescale === "month"
+        ? monthStart(today)
+        : quarterStart(today);
+    return state.entries
+      .filter((e) => e.avoided && e.date >= start && e.date <= today)
+      .reduce((sum, e) => sum + e.calories.value, 0);
+  }
+
   function commentsForDate(date: string) {
     return state.comments.filter((c) => c.date === date);
   }
@@ -392,7 +414,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
 
   function templateBlockConsumedCalories(templateBlockId: string): number {
     return state.entries
-      .filter((e) => e.templateBlockId === templateBlockId)
+      .filter((e) => e.templateBlockId === templateBlockId && !e.avoided)
       .reduce((sum, e) => sum + e.calories.value, 0);
   }
 
@@ -561,6 +583,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     removeWeightGoal,
     activeGoalsForDate,
     goalProgress,
+    avoidedCaloriesForPeriod,
     commentsForDate,
     addComment,
     boostCountLast7Days,

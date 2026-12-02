@@ -56,10 +56,14 @@ export function DayPage() {
   const deltaTarget = deltaTargetForDate(selectedDate);
   const isManualTarget = hasManualDeltaOverride(selectedDate);
 
-  const totalCalories = entries.reduce((sum, e) => sum + e.calories.value, 0);
-  const totalProtein = entries.reduce((sum, e) => sum + e.protein.value, 0);
-  const caloriesConfidence = sumConfidence(entries.map((e) => e.calories.confidence));
-  const proteinConfidence = sumConfidence(entries.map((e) => e.protein.confidence));
+  // Avoided-tagged entries stay in the day's stream (rendered below) but
+  // must never contribute to any normal sum — only the Targets tab's
+  // separate "calories avoided" aggregate counts their numbers.
+  const countedEntries = entries.filter((e) => !e.avoided);
+  const totalCalories = countedEntries.reduce((sum, e) => sum + e.calories.value, 0);
+  const totalProtein = countedEntries.reduce((sum, e) => sum + e.protein.value, 0);
+  const caloriesConfidence = sumConfidence(countedEntries.map((e) => e.calories.confidence));
+  const proteinConfidence = sumConfidence(countedEntries.map((e) => e.protein.confidence));
   const calorieTarget = state.targets.calories + extraCaloriesForDate(selectedDate);
 
   function signed(n: number): string {
@@ -285,12 +289,16 @@ export function DayPage() {
                     </button>
                   </div>
                 ) : (
-                  <div className="food-card" key={e.id}>
+                  <div className={`food-card ${e.avoided ? "avoided-card" : ""}`} key={e.id}>
                     <div className="food-card-main">
-                      <span className="food-card-label">{e.label}</span>
+                      <span className="food-card-label">
+                        {e.label}
+                        {e.avoided && <span className="avoided-badge">avoided</span>}
+                      </span>
                       <span className="food-card-macros">
                         {summarize(e.calories.value, e.calories.confidence)} kcal ·{" "}
                         {summarize(e.protein.value, e.protein.confidence)}g protein
+                        {e.avoided ? " · not counted" : ""}
                       </span>
                     </div>
                     <button
