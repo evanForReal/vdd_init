@@ -21,6 +21,7 @@ export function DayPage() {
     isFreeDay,
     extraCaloriesForDate,
     state,
+    setTargets,
     plannedItemsForDate,
     confirmPlannedItem,
     skipPlannedItem,
@@ -29,6 +30,7 @@ export function DayPage() {
     deltaTargetForDate,
     setDeltaTargetForDate,
     hasManualDeltaOverride,
+    suggestedCalorieTargetForDate,
     isDayComplete,
     setDayComplete,
   } = useNutrition();
@@ -65,6 +67,7 @@ export function DayPage() {
   const caloriesConfidence = sumConfidence(countedEntries.map((e) => e.calories.confidence));
   const proteinConfidence = sumConfidence(countedEntries.map((e) => e.protein.confidence));
   const calorieTarget = state.targets.calories + extraCaloriesForDate(selectedDate);
+  const suggestedCalorieTarget = suggestedCalorieTargetForDate(selectedDate);
 
   function signed(n: number): string {
     return n > 0 ? `+${n}` : `${n}`;
@@ -144,19 +147,34 @@ export function DayPage() {
           </button>
         </div>
       ) : (
-        <div className="nutrition-summary">
-          <div className="nutrition-summary-stat">
-            <span className="nutrition-summary-value">
-              {summarize(totalCalories, caloriesConfidence || undefined)}
-            </span>
-            <span className="nutrition-summary-target">/{calorieTarget}</span>
+        <div className="nutrition-summary-block">
+          <div className="nutrition-summary">
+            <div className="nutrition-summary-stat">
+              <span className="nutrition-summary-value">
+                {summarize(totalCalories, caloriesConfidence || undefined)}
+              </span>
+              <span className="nutrition-summary-target">/{calorieTarget}</span>
+            </div>
+            <div className="nutrition-summary-stat">
+              <span className="nutrition-summary-value">
+                {summarize(totalProtein, proteinConfidence || undefined)}
+              </span>
+              <span className="nutrition-summary-target">/{state.targets.proteinGrams}g</span>
+            </div>
           </div>
-          <div className="nutrition-summary-stat">
-            <span className="nutrition-summary-value">
-              {summarize(totalProtein, proteinConfidence || undefined)}
-            </span>
-            <span className="nutrition-summary-target">/{state.targets.proteinGrams}g</span>
-          </div>
+          {suggestedCalorieTarget !== undefined && suggestedCalorieTarget !== calorieTarget && (
+            <div className="suggested-calorie-row">
+              <span>
+                goal suggests <strong>{suggestedCalorieTarget}</strong> today
+              </span>
+              <button
+                className="text-btn"
+                onClick={() => setTargets({ ...state.targets, calories: suggestedCalorieTarget })}
+              >
+                use this
+              </button>
+            </div>
+          )}
         </div>
       )}
 

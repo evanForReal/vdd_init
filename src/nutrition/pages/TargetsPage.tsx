@@ -24,6 +24,7 @@ export function TargetsPage() {
     removeWeightGoal,
     goalProgress,
     avoidedCaloriesForPeriod,
+    suggestedCalorieTargetForDate,
   } = useNutrition();
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
@@ -55,6 +56,7 @@ export function TargetsPage() {
 
   const today = todayISO();
   const goals = [...state.weightGoals].sort((a, b) => b.createdAt - a.createdAt);
+  const suggestedCalories = suggestedCalorieTargetForDate(today);
 
   return (
     <div className="page">
@@ -71,6 +73,27 @@ export function TargetsPage() {
           onChange={(e) => setCalories(e.target.value)}
           onBlur={save}
         />
+        <p className="goals-hint">
+          "A" — the number you generally set. once you have an active
+          weight goal below, "B" (a suggested number informed by that goal)
+          shows up here too.
+        </p>
+        {suggestedCalories !== undefined && suggestedCalories !== state.targets.calories && (
+          <div className="suggested-calorie-row">
+            <span>
+              goal suggests <strong>{suggestedCalories}</strong> today
+            </span>
+            <button
+              className="text-btn"
+              onClick={() => {
+                setCalories(String(suggestedCalories));
+                setTargets({ ...state.targets, calories: suggestedCalories });
+              }}
+            >
+              use this
+            </button>
+          </div>
+        )}
 
         <label className="field-label">protein (g)</label>
         <input
