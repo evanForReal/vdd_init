@@ -1645,6 +1645,10 @@ body.sheet-open .app-main {
   color: var(--text-dim);
 }
 
+.goal-warning {
+  color: #e0a872;
+}
+
 /* ---------- Plan tab ---------- */
 
 .planned-section {

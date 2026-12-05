@@ -53,6 +53,16 @@ export interface FreeDay {
 export interface NutritionTargets {
   calories: number;
   proteinGrams: number;
+  /**
+   * A stable estimate of maintenance calories (the intake at which your
+   * weight holds steady) — set once and rarely touched, unlike `calories`
+   * (the day-to-day target, adjusted routinely). This is the only baseline
+   * goal-progress math is ever computed against: using the frequently-edited
+   * `calories` field for that created a feedback loop (editing today's
+   * target retroactively changed every past day's recorded progress, which
+   * changed the suggestion, which prompted editing the target again).
+   */
+  maintenanceCalories: number;
 }
 
 export interface ProgressPhotoMeta {

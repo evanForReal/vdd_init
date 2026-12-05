@@ -33,6 +33,11 @@ import { addDays, addMonths, daysBetween, monthStart, quarterStart, todayISO, we
 // never duplicated or allowed to drift between call sites.
 export const CALORIES_PER_LB = 3500;
 
+// A deficit beyond this, sustained daily, isn't something to suggest no
+// matter what a goal's raw math would imply — this is the hard ceiling on
+// how aggressive a suggested daily deficit is ever allowed to be.
+export const MAX_DAILY_DEFICIT = 1500;
+
 function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
@@ -254,13 +259,22 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
   // baseline), the same sign convention replacement-mode deltas already
   // use. A day with nothing logged contributes 0 (no data, not "perfect"),
   // so an unlogged day never fakes progress either direction.
+  //
+  // The baseline here is deliberately `maintenanceCalories`, NOT
+  // `state.targets.calories` — `calories` is the day-to-day target you
+  // adjust routinely (including via the "use this" suggestion button), and
+  // using it as the baseline meant every edit retroactively rewrote every
+  // past day's recorded progress, which changed the suggestion, which
+  // prompted another edit: a feedback loop that ran the suggestion off to
+  // +-tens of thousands. `maintenanceCalories` is a stable physiological
+  // estimate you set once, so past days' progress stays fixed history.
   function dailyDeficitForDate(date: string): number {
     const dayEntries = entriesForDate(date);
     if (dayEntries.length === 0) return 0;
     if (modeForDate(date) === "delta") {
       return dayEntries.reduce((sum, e) => sum + e.calories.value, 0);
     }
-    const baseline = state.targets.calories + extraCaloriesForDate(date);
+    const baseline = state.targets.maintenanceCalories + extraCaloriesForDate(date);
     const actual = dayEntries
       .filter((e) => !e.avoided)
       .reduce((sum, e) => sum + e.calories.value, 0);
@@ -300,7 +314,12 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     const goal = active.sort((a, b) => order.indexOf(a.timescale) - order.indexOf(b.timescale))[0];
     const { target, achieved, periodEndDate } = goalProgress(goal, addDays(date, -1));
     const daysRemainingFromToday = Math.max(1, daysBetween(date, periodEndDate));
-    return Math.round((target - achieved) / daysRemainingFromToday);
+    const raw = (target - achieved) / daysRemainingFromToday;
+    // Never suggest a deficit (or, symmetrically, a surplus for a gain goal)
+    // steeper than MAX_DAILY_DEFICIT, no matter how far behind a goal is —
+    // a rough week should make the goal's end date slip, not push the daily
+    // nudge into something unreasonable to follow.
+    return Math.round(Math.max(-MAX_DAILY_DEFICIT, Math.min(MAX_DAILY_DEFICIT, raw)));
   }
 
   function deltaTargetForDate(date: string): number | undefined {
@@ -315,7 +334,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
   function suggestedCalorieTargetForDate(date: string): number | undefined {
     const delta = suggestedDeltaTargetForDate(date);
     if (delta === undefined) return undefined;
-    return state.targets.calories + extraCaloriesForDate(date) + delta;
+    return state.targets.maintenanceCalories + extraCaloriesForDate(date) + delta;
   }
 
   // Calendar-aligned (not goal-anchored, unlike WeightGoal's rolling
