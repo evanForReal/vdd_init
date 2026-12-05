@@ -57,14 +57,27 @@ isn't lost:
 of any day or mode. A signed lbs amount over a rolling week/month/quarter,
 converted to a calorie-deficit target at `CALORIES_PER_LB` (3500).
 Multiple goals across (and within) timescales can be active simultaneously,
-each tracking its own progress against the same shared replacement-mode
-entries. The Day page's suggested daily nudge is derived from whichever
+each tracking its own progress against a shared, **mode-aware** ledger (see
+below). The Day page's suggested daily nudge is derived from whichever
 active goal is most granular (week beats month beats quarter) and adapts
 to progress so far — `(target - achieved so far) / days remaining` — so a
 rough day doesn't create an impossible target tomorrow, and an easy day
 doesn't waste the slack. A manual per-day override (`dayDeltaTargets`,
 the original v1 mechanism) still takes priority over the suggestion when
 set, for "today specifically is different" cases.
+
+Originally "achieved so far" only counted replacement-mode (delta) entries
+— meaning absolute-mode logging (the more common mode in practice, e.g. a
+plain "2600 calorie" daily target) never counted toward goal progress at
+all, so the suggestion was permanently uninformed for anyone not using
+replacement mode. Fixed: `dailyDeficitForDate` now computes a day's net
+deficit regardless of which mode it was logged in — delta entries sum
+directly; absolute-mode days compare that day's actual total against the
+baseline target (`actual - baseline`, same sign convention as a delta).
+`suggestedCalorieTargetForDate` extends this to absolute mode directly:
+`baseline + suggested delta`, shown next to the manual calorie field on
+the Targets tab and the Day page's absolute-mode summary, with a "use
+this" button to adopt it as the new baseline.
 
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").
@@ -74,13 +87,19 @@ set, for "today specifically is different" cases.
   month goal disagree about how things are going, nothing currently
   surfaces that tension; each is just shown independently on the Targets
   tab.
+- Gating `dailyDeficitForDate` on day-completeness (ISSUE-3) — deliberately
+  left out for now, since most existing history predates the "day
+  complete" checkbox and gating on it today would silently zero out real
+  progress for anyone who hasn't adopted the habit yet. Revisit once
+  day-completeness is actually in regular use.
 
 None of the deferred pieces should be built speculatively — wait for a
 concrete reason (the habit log in particular needs real example data from
 actually living with the goal system before its shape is worth guessing at).
 
 ### ISSUE-3 — no analytics view yet consumes day completeness
-**Status:** deferred (the flag exists; nothing reads it yet)
+**Status:** deferred (the flag exists; nothing reads it yet — see ISSUE-2's
+note on why goal-progress tracking deliberately doesn't gate on it either)
 **Area:** `src/nutrition/types.ts` (`CompletedDay`), `NutritionContext.tsx`
 (`isDayComplete`, `setDayComplete`, `completeDatesIn`), Day page checkbox
 
@@ -92,4 +111,5 @@ days that should count before computing anything. But there is currently
 consumer yet. Don't build a stats page speculatively; build one when
 there's a concrete stat worth showing, and have it call `completeDatesIn`
 rather than re-deriving "which days count" on its own.
+
 

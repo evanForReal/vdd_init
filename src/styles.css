@@ -1391,6 +1391,24 @@ body.sheet-open .app-main {
   letter-spacing: 0.05em;
 }
 
+.suggested-calorie-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: -8px 0 16px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.suggested-calorie-row strong {
+  color: var(--text);
+}
+
 .free-day-banner {
   text-align: center;
   color: var(--accent-strong);

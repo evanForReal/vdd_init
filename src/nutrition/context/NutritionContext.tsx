@@ -61,6 +61,7 @@ interface NutritionContextValue {
   modeForDate: (date: string) => "absolute" | "delta" | null;
   addReplacementEntry: (date: string, delta: number) => void;
   deltaTargetForDate: (date: string) => number | undefined;
+  suggestedCalorieTargetForDate: (date: string) => number | undefined;
   setDeltaTargetForDate: (date: string, target: number | undefined) => void;
   hasManualDeltaOverride: (date: string) => boolean;
   weightGoals: WeightGoal[];
@@ -248,19 +249,40 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  // Sum of replacement-mode entries in [start, endExclusive) — the shared
-  // ledger every goal reads progress from; goals never store their own
-  // copy of "how much has been achieved."
-  function deltaSumInRange(start: string, endExclusive: string): number {
-    return state.entries
-      .filter((e) => e.kind === "delta" && e.date >= start && e.date < endExclusive)
+  // A day's net deficit contribution toward a weight goal, regardless of
+  // which mode it was logged in — negative is good (ate less than
+  // baseline), the same sign convention replacement-mode deltas already
+  // use. A day with nothing logged contributes 0 (no data, not "perfect"),
+  // so an unlogged day never fakes progress either direction.
+  function dailyDeficitForDate(date: string): number {
+    const dayEntries = entriesForDate(date);
+    if (dayEntries.length === 0) return 0;
+    if (modeForDate(date) === "delta") {
+      return dayEntries.reduce((sum, e) => sum + e.calories.value, 0);
+    }
+    const baseline = state.targets.calories + extraCaloriesForDate(date);
+    const actual = dayEntries
+      .filter((e) => !e.avoided)
       .reduce((sum, e) => sum + e.calories.value, 0);
+    return actual - baseline;
+  }
+
+  // Sum of each day's net deficit across [start, endExclusive) — the
+  // shared ledger every goal reads progress from, regardless of which
+  // mode any given day within it was logged in. Goals never store their
+  // own copy of "how much has been achieved."
+  function deficitSumInRange(start: string, endExclusive: string): number {
+    let sum = 0;
+    for (let d = start; d < endExclusive; d = addDays(d, 1)) {
+      sum += dailyDeficitForDate(d);
+    }
+    return sum;
   }
 
   function goalProgress(goal: WeightGoal, asOf: string) {
     const periodEnd = goalPeriodEndDate(goal);
     const target = goal.weightLbs * CALORIES_PER_LB;
-    const achieved = deltaSumInRange(goal.startDate, addDays(asOf, 1) < periodEnd ? addDays(asOf, 1) : periodEnd);
+    const achieved = deficitSumInRange(goal.startDate, addDays(asOf, 1) < periodEnd ? addDays(asOf, 1) : periodEnd);
     const daysTotal = daysBetween(goal.startDate, periodEnd);
     const daysRemaining = Math.max(0, daysBetween(asOf, periodEnd));
     return { target, achieved, daysTotal, daysRemaining, periodEndDate: periodEnd };
@@ -283,6 +305,17 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
 
   function deltaTargetForDate(date: string): number | undefined {
     return manualDeltaTargetForDate(date) ?? suggestedDeltaTargetForDate(date);
+  }
+
+  // The absolute-mode equivalent of deltaTargetForDate's suggestion: your
+  // usual baseline intake (what you've manually set, "A"), adjusted by the
+  // same goal-derived nudge used in replacement mode ("B" — the number
+  // that would be ideal for hitting your stated weight goals today).
+  // undefined when no weight goal is active, same as the delta version.
+  function suggestedCalorieTargetForDate(date: string): number | undefined {
+    const delta = suggestedDeltaTargetForDate(date);
+    if (delta === undefined) return undefined;
+    return state.targets.calories + extraCaloriesForDate(date) + delta;
   }
 
   // Calendar-aligned (not goal-anchored, unlike WeightGoal's rolling
@@ -576,6 +609,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     modeForDate,
     addReplacementEntry,
     deltaTargetForDate,
+    suggestedCalorieTargetForDate,
     setDeltaTargetForDate,
     hasManualDeltaOverride,
     weightGoals: state.weightGoals,
