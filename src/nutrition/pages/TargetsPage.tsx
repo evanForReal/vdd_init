@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CALORIES_PER_LB, MAX_DAILY_DEFICIT, useNutrition } from "../context/NutritionContext";
+import { CALORIES_PER_LB, useNutrition } from "../context/NutritionContext";
 import { ArtworkPanel } from "../../components/ArtworkPanel";
 import { addMonths, daysBetween, todayISO } from "../../utils/date";
 import type { GoalTimescale } from "../types";
@@ -29,6 +29,7 @@ export function TargetsPage() {
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
   const [maintenance, setMaintenance] = useState(String(state.targets.maintenanceCalories));
+  const [minCalories, setMinCalories] = useState(String(state.targets.minCalories));
   const [newTimescale, setNewTimescale] = useState<GoalTimescale>("week");
   // Phone number keypads often have no minus key, so the field below only
   // ever takes a magnitude — sign is this separate toggle instead, default
@@ -40,6 +41,7 @@ export function TargetsPage() {
     const caloriesValue = parseFloat(calories);
     const proteinValue = parseFloat(protein);
     const maintenanceValue = parseFloat(maintenance);
+    const minCaloriesValue = parseFloat(minCalories);
     setTargets({
       calories: Number.isNaN(caloriesValue) ? state.targets.calories : caloriesValue,
       proteinGrams: Number.isNaN(proteinValue)
@@ -48,7 +50,25 @@ export function TargetsPage() {
       maintenanceCalories: Number.isNaN(maintenanceValue)
         ? state.targets.maintenanceCalories
         : maintenanceValue,
+      minCalories: Number.isNaN(minCaloriesValue)
+        ? state.targets.minCalories
+        : minCaloriesValue,
     });
+  }
+
+  // One-sided reasonableness check: your stated range (minCalories up to
+  // calories) is entirely below maintenance by default, so this app's
+  // notion of "achievable" is a cut, not a surplus. cutCapacity is the
+  // deepest average daily deficit the range can actually deliver;
+  // surplusCapacity is how much room (if any) is left above maintenance
+  // for a gain goal, which can be negative if your ceiling itself sits
+  // below maintenance (expected, given the routine case is losing).
+  function reasonableness(dailyNeeded: number) {
+    const cutCapacity = state.targets.maintenanceCalories - state.targets.minCalories;
+    const surplusCapacity = state.targets.calories - state.targets.maintenanceCalories;
+    const cap = dailyNeeded < 0 ? -cutCapacity : surplusCapacity;
+    const tooAggressive = dailyNeeded < 0 ? dailyNeeded < cap : dailyNeeded > cap;
+    return { tooAggressive, cap };
   }
 
   function submitGoal() {
@@ -72,8 +92,8 @@ export function TargetsPage() {
   const previewDailyNeeded = Number.isNaN(previewMagnitude)
     ? undefined
     : ((goalSign === "lose" ? -previewMagnitude : previewMagnitude) * CALORIES_PER_LB) / previewDays;
-  const previewTooAggressive =
-    previewDailyNeeded !== undefined && Math.abs(previewDailyNeeded) > MAX_DAILY_DEFICIT;
+  const previewReasonableness =
+    previewDailyNeeded !== undefined ? reasonableness(previewDailyNeeded) : undefined;
 
   return (
     <div className="page">
@@ -92,13 +112,12 @@ export function TargetsPage() {
         />
         <p className="goals-hint">
           the intake where your weight holds steady — set this once, rarely
-          touch it again. every goal's suggested deficit below is measured
-          against this number, capped at {MAX_DAILY_DEFICIT} kcal/day under
-          it, so the suggestion stays stable even as you adjust "calories"
-          below day to day.
+          touch it again. every goal's suggested deficit is measured
+          against this number, not "calories" below, so the suggestion
+          never shifts just because you adjust your usual target.
         </p>
 
-        <label className="field-label">calories</label>
+        <label className="field-label">calories (usual max)</label>
         <input
           className="text-field"
           inputMode="decimal"
@@ -107,26 +126,29 @@ export function TargetsPage() {
           onBlur={save}
         />
         <p className="goals-hint">
-          "A" — the number you generally set. once you have an active
-          weight goal below, "B" (a suggested number informed by that goal,
-          never more than {MAX_DAILY_DEFICIT} kcal under maintenance) shows
-          up here too.
+          what you eat on a normal day — also the ceiling: a goal-driven
+          suggestion is never allowed to recommend more than this.
         </p>
-        {suggestedCalories !== undefined && suggestedCalories !== state.targets.calories && (
-          <div className="suggested-calorie-row">
-            <span>
-              goal suggests <strong>{suggestedCalories}</strong> today
-            </span>
-            <button
-              className="text-btn"
-              onClick={() => {
-                setCalories(String(suggestedCalories));
-                setTargets({ ...state.targets, calories: suggestedCalories });
-              }}
-            >
-              use this
-            </button>
-          </div>
+
+        <label className="field-label">min calories (hard cut)</label>
+        <input
+          className="text-field"
+          inputMode="decimal"
+          value={minCalories}
+          onChange={(e) => setMinCalories(e.target.value)}
+          onBlur={save}
+        />
+        <p className="goals-hint">
+          the floor — the least a suggestion can ever recommend on a day it
+          decides you need to cut harder. a goal that would need to go
+          lower than this just takes longer than planned; this range never
+          stretches to accommodate it.
+        </p>
+        {suggestedCalories !== undefined && (
+          <p className="goals-hint">
+            today's goal-adjusted target: <strong>{suggestedCalories}</strong>
+            {suggestedCalories !== state.targets.calories ? " (cut from your usual max)" : " (your usual max)"}
+          </p>
         )}
 
         <label className="field-label">protein (g)</label>
@@ -191,10 +213,12 @@ export function TargetsPage() {
               add goal
             </button>
           </div>
-          {previewDailyNeeded !== undefined && (
-            <p className={`goals-hint ${previewTooAggressive ? "goal-warning" : ""}`}>
-              {previewTooAggressive
-                ? `⚠ needs ${signed(Math.round(previewDailyNeeded))}/day evenly — steeper than the ${MAX_DAILY_DEFICIT} kcal/day cap, so suggestions will fall behind this pace`
+          {previewDailyNeeded !== undefined && previewReasonableness && (
+            <p className={`goals-hint ${previewReasonableness.tooAggressive ? "goal-warning" : ""}`}>
+              {previewReasonableness.tooAggressive
+                ? `⚠ needs ${signed(Math.round(previewDailyNeeded))}/day evenly — steeper than your range allows (max ${signed(
+                    previewReasonableness.cap
+                  )}/day), so suggestions will fall behind this pace`
                 : `${signed(Math.round(previewDailyNeeded))}/day evenly · reasonable`}
             </p>
           )}
@@ -215,8 +239,7 @@ export function TargetsPage() {
               // aggressive for its own timescale is visible as such, rather
               // than silently reinterpreted via the cap with no explanation.
               const dailyNeeded = daysTotal > 0 ? target / daysTotal : target;
-              const tooAggressive = Math.abs(dailyNeeded) > MAX_DAILY_DEFICIT;
-              const cap = dailyNeeded < 0 ? -MAX_DAILY_DEFICIT : MAX_DAILY_DEFICIT;
+              const { tooAggressive, cap } = reasonableness(dailyNeeded);
               return (
                 <div className={`goal-card ${active ? "" : "goal-card-inactive"}`} key={g.id}>
                   <div className="goal-card-main">

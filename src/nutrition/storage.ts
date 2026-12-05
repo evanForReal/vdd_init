@@ -3,7 +3,7 @@ import type { NutritionState } from "./types";
 const STORAGE_KEY = "lift-log-nutrition-v1";
 
 const DEFAULT_STATE: NutritionState = {
-  targets: { calories: 2000, proteinGrams: 150, maintenanceCalories: 3400 },
+  targets: { calories: 2000, proteinGrams: 150, maintenanceCalories: 3400, minCalories: 1600 },
   entries: [],
   comments: [],
   boosts: [],
@@ -38,6 +38,7 @@ export function loadNutritionState(): NutritionState {
         proteinGrams: parsed.targets?.proteinGrams ?? DEFAULT_STATE.targets.proteinGrams,
         maintenanceCalories:
           parsed.targets?.maintenanceCalories ?? DEFAULT_STATE.targets.maintenanceCalories,
+        minCalories: parsed.targets?.minCalories ?? DEFAULT_STATE.targets.minCalories,
       },
       entries: parsed.entries ?? [],
       comments: parsed.comments ?? [],

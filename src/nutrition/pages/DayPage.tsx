@@ -21,7 +21,6 @@ export function DayPage() {
     isFreeDay,
     extraCaloriesForDate,
     state,
-    setTargets,
     plannedItemsForDate,
     confirmPlannedItem,
     skipPlannedItem,
@@ -68,6 +67,9 @@ export function DayPage() {
   const proteinConfidence = sumConfidence(countedEntries.map((e) => e.protein.confidence));
   const calorieTarget = state.targets.calories + extraCaloriesForDate(selectedDate);
   const suggestedCalorieTarget = suggestedCalorieTargetForDate(selectedDate);
+  // Auto-applied, bounded within [minCalories, calories] — no manual
+  // "adopt" step, since the suggestion already respects your stated range.
+  const effectiveCalorieTarget = suggestedCalorieTarget ?? calorieTarget;
 
   function signed(n: number): string {
     return n > 0 ? `+${n}` : `${n}`;
@@ -153,7 +155,7 @@ export function DayPage() {
               <span className="nutrition-summary-value">
                 {summarize(totalCalories, caloriesConfidence || undefined)}
               </span>
-              <span className="nutrition-summary-target">/{calorieTarget}</span>
+              <span className="nutrition-summary-target">/{effectiveCalorieTarget}</span>
             </div>
             <div className="nutrition-summary-stat">
               <span className="nutrition-summary-value">
@@ -162,17 +164,11 @@ export function DayPage() {
               <span className="nutrition-summary-target">/{state.targets.proteinGrams}g</span>
             </div>
           </div>
-          {suggestedCalorieTarget !== undefined && suggestedCalorieTarget !== calorieTarget && (
+          {effectiveCalorieTarget !== calorieTarget && (
             <div className="suggested-calorie-row">
               <span>
-                goal suggests <strong>{suggestedCalorieTarget}</strong> today
+                cut from your usual <strong>{calorieTarget}</strong> — active goal needs it today
               </span>
-              <button
-                className="text-btn"
-                onClick={() => setTargets({ ...state.targets, calories: suggestedCalorieTarget })}
-              >
-                use this
-              </button>
             </div>
           )}
         </div>
