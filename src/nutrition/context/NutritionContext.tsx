@@ -249,21 +249,35 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  // A day you haven't marked complete can't be trusted as "this is
+  // everything I ate" — logged entries on an in-progress or abandoned day
+  // are a lower bound, not the real total, so counting them at face value
+  // would let goal progress quietly ride on incomplete data. Instead such a
+  // day counts as a flat penalty: assume the worst (that you went over)
+  // rather than the best (that logging stopped because there was nothing
+  // more to log). Marking a day complete is what makes it count for real.
+  const INCOMPLETE_DAY_PENALTY = 1000;
+
   // A day's net deficit contribution toward a weight goal, regardless of
   // which mode it was logged in — negative is good (ate less than
   // baseline), the same sign convention replacement-mode deltas already
   // use. A day with nothing logged contributes 0 (no data, not "perfect"),
-  // so an unlogged day never fakes progress either direction.
+  // so an unlogged day never fakes progress either direction — except when
+  // it's an incomplete day, handled above.
   //
   // The baseline here is deliberately `maintenanceCalories`, NOT
   // `state.targets.calories` — `calories` is the day-to-day target you
-  // adjust routinely (including via the "use this" suggestion button), and
-  // using it as the baseline meant every edit retroactively rewrote every
-  // past day's recorded progress, which changed the suggestion, which
-  // prompted another edit: a feedback loop that ran the suggestion off to
-  // +-tens of thousands. `maintenanceCalories` is a stable physiological
-  // estimate you set once, so past days' progress stays fixed history.
+  // adjust routinely, and using it as the baseline meant every edit
+  // retroactively rewrote every past day's recorded progress, which
+  // changed the suggestion, which prompted another edit: a feedback loop
+  // that ran the suggestion off to +-tens of thousands. `maintenanceCalories`
+  // is a stable physiological estimate you set once, so past days' progress
+  // stays fixed history.
   function dailyDeficitForDate(date: string): number {
+    // A free day is deliberately not logged at all — that's the whole
+    // point of marking one — so it stays neutral (0) regardless of
+    // completeness, never the incomplete-day penalty.
+    if (!isFreeDay(date) && !isDayComplete(date)) return INCOMPLETE_DAY_PENALTY;
     const dayEntries = entriesForDate(date);
     if (dayEntries.length === 0) return 0;
     if (modeForDate(date) === "delta") {

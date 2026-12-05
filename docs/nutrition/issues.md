@@ -143,6 +143,22 @@ correctly clamps to the 2000 floor; a scenario with 10 days of real
 history well under maintenance (meaning the goal is already far ahead of
 pace) still clamps at 2600 and never balloons upward past it.
 
+`dailyDeficitForDate` now gates on day-completeness after all (ISSUE-3's
+deferral was explicitly revisited and overridden by request — see there
+for the mechanism). This supersedes the "unlogged day contributes 0"
+framing above for any day that isn't a free day: an incomplete day no
+longer contributes 0 (neutral) or its logged-so-far total (potentially a
+severe undercount) — it contributes a flat `+1000` penalty instead, on
+the reasoning that a day you haven't finished logging is a lower bound on
+what you ate, not the real number, so crediting it at face value would
+let goal progress quietly ride on incomplete data. This applies
+retroactively to all existing history too: any already-logged day never
+marked complete now counts as +1000 rather than its real total, which can
+visibly shift "achieved so far" on any goal spanning such days. A free
+day is explicitly exempted — it stays 0 regardless of completeness, since
+not logging anything is the entire point of marking one free, not a sign
+of incomplete data.
+
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").
 - Any adaptive/learning system that uses logged habits to suggest *where*
@@ -151,29 +167,37 @@ pace) still clamps at 2600 and never balloons upward past it.
   month goal disagree about how things are going, nothing currently
   surfaces that tension; each is just shown independently on the Targets
   tab.
-- Gating `dailyDeficitForDate` on day-completeness (ISSUE-3) — deliberately
-  left out for now, since most existing history predates the "day
-  complete" checkbox and gating on it today would silently zero out real
-  progress for anyone who hasn't adopted the habit yet. Revisit once
-  day-completeness is actually in regular use.
 
 None of the deferred pieces should be built speculatively — wait for a
 concrete reason (the habit log in particular needs real example data from
 actually living with the goal system before its shape is worth guessing at).
 
-### ISSUE-3 — no analytics view yet consumes day completeness
-**Status:** deferred (the flag exists; nothing reads it yet — see ISSUE-2's
-note on why goal-progress tracking deliberately doesn't gate on it either)
+### ISSUE-3 — day completeness now gates goal-progress math
+**Status:** built — `dailyDeficitForDate` gates on it (see ISSUE-2); no
+analytics/statistics view exists yet beyond that
 **Area:** `src/nutrition/types.ts` (`CompletedDay`), `NutritionContext.tsx`
-(`isDayComplete`, `setDayComplete`, `completeDatesIn`), Day page checkbox
+(`isDayComplete`, `setDayComplete`, `completeDatesIn`, `dailyDeficitForDate`,
+`INCOMPLETE_DAY_PENALTY`), Day page checkbox
 
-A day can now be marked "complete" by hand, and `completeDatesIn(dates)`
-exists specifically so a future multi-day statistic (average daily
-calories, adherence rate, whatever gets built) can filter down to only
-days that should count before computing anything. But there is currently
-**no statistics/analytics view in this app at all** — the flag has no
-consumer yet. Don't build a stats page speculatively; build one when
-there's a concrete stat worth showing, and have it call `completeDatesIn`
-rather than re-deriving "which days count" on its own.
+A day can be marked "complete" by hand. Originally this flag had no
+consumer at all — goal-progress math deliberately did not gate on it
+(see the old reasoning this entry used to carry: most history predates
+the checkbox, so gating would've silently zeroed out real progress for
+anyone who hadn't adopted the habit yet). That deferral was explicitly
+revisited by request: incomplete days (other than free days) now count
+as a flat `+1000` penalty in `dailyDeficitForDate` rather than 0 or their
+real logged total. Verified with Playwright: a goal spanning an
+incomplete logged day, a complete logged day, a free day, and today
+(also incomplete by default) computed to exactly the hand-derived sum
+(+1000, real deficit, 0, +1000).
+
+`completeDatesIn(dates)` still exists for a *future* multi-day statistic
+(average daily calories, adherence rate, whatever gets built) to filter
+down to only complete days before computing anything — that's a separate
+consumer from the goal-progress gating above, and there is still **no
+statistics/analytics view in this app at all**. Don't build a stats page
+speculatively; build one when there's a concrete stat worth showing, and
+have it call `completeDatesIn` rather than re-deriving "which days count"
+on its own.
 
 
