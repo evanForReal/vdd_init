@@ -72,12 +72,40 @@ plain "2600 calorie" daily target) never counted toward goal progress at
 all, so the suggestion was permanently uninformed for anyone not using
 replacement mode. Fixed: `dailyDeficitForDate` now computes a day's net
 deficit regardless of which mode it was logged in — delta entries sum
-directly; absolute-mode days compare that day's actual total against the
-baseline target (`actual - baseline`, same sign convention as a delta).
+directly; absolute-mode days compare that day's actual total against a
+baseline (`actual - baseline`, same sign convention as a delta).
 `suggestedCalorieTargetForDate` extends this to absolute mode directly:
 `baseline + suggested delta`, shown next to the manual calorie field on
 the Targets tab and the Day page's absolute-mode summary, with a "use
 this" button to adopt it as the new baseline.
+
+**Bug found and fixed immediately after shipping the above:** that first
+version used `state.targets.calories` (the day-to-day target, edited
+routinely, including by the new "use this" button itself) as the
+baseline in `dailyDeficitForDate`. Because that baseline is applied
+retroactively to every past day — not just the day it was changed on —
+pressing "use this" shifted every historical day's recorded deficit,
+which changed "achieved so far," which changed the suggestion, which you
+could then "use" again: a feedback loop with no fixed point, observed in
+practice running the suggestion off to -15,000 kcal after a few presses.
+
+Fixed by introducing `maintenanceCalories` (`NutritionTargets`) — a
+separate, stable number (your actual estimated maintenance intake, set
+once and rarely touched) that `dailyDeficitForDate` and
+`suggestedCalorieTargetForDate` use as the baseline instead. `calories`
+(the day-to-day target "A") no longer feeds goal math at all, so editing
+it — by hand or via "use this" — can never rewrite history. Verified with
+Playwright: pressing "use this" repeatedly now converges and holds
+(confirmed exactly, not just "looks stable") rather than drifting.
+
+Also added, per explicit request: `MAX_DAILY_DEFICIT` (1500 kcal/day,
+symmetric — also caps a gain goal's suggested surplus) hard-clamps
+`suggestedDeltaTargetForDate`'s output, so an aggressive goal makes its
+own end date slip rather than ever producing an unreasonable daily
+number. The Targets tab shows a goal's even-pace daily requirement
+alongside a "reasonable" / "⚠ needs Xx/day, capped" label — both on
+existing goals and live as you fill out the add-goal form, before you
+commit to one.
 
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { CALORIES_PER_LB, useNutrition } from "../context/NutritionContext";
+import { CALORIES_PER_LB, MAX_DAILY_DEFICIT, useNutrition } from "../context/NutritionContext";
 import { ArtworkPanel } from "../../components/ArtworkPanel";
-import { todayISO } from "../../utils/date";
+import { addMonths, daysBetween, todayISO } from "../../utils/date";
 import type { GoalTimescale } from "../types";
 
 const TIMESCALE_LABELS: Record<GoalTimescale, string> = {
@@ -28,6 +28,7 @@ export function TargetsPage() {
   } = useNutrition();
   const [calories, setCalories] = useState(String(state.targets.calories));
   const [protein, setProtein] = useState(String(state.targets.proteinGrams));
+  const [maintenance, setMaintenance] = useState(String(state.targets.maintenanceCalories));
   const [newTimescale, setNewTimescale] = useState<GoalTimescale>("week");
   // Phone number keypads often have no minus key, so the field below only
   // ever takes a magnitude — sign is this separate toggle instead, default
@@ -38,11 +39,15 @@ export function TargetsPage() {
   function save() {
     const caloriesValue = parseFloat(calories);
     const proteinValue = parseFloat(protein);
+    const maintenanceValue = parseFloat(maintenance);
     setTargets({
       calories: Number.isNaN(caloriesValue) ? state.targets.calories : caloriesValue,
       proteinGrams: Number.isNaN(proteinValue)
         ? state.targets.proteinGrams
         : proteinValue,
+      maintenanceCalories: Number.isNaN(maintenanceValue)
+        ? state.targets.maintenanceCalories
+        : maintenanceValue,
     });
   }
 
@@ -58,6 +63,18 @@ export function TargetsPage() {
   const goals = [...state.weightGoals].sort((a, b) => b.createdAt - a.createdAt);
   const suggestedCalories = suggestedCalorieTargetForDate(today);
 
+  // Live preview of the daily deficit a not-yet-created goal would imply,
+  // so the reasonableness of a goal is visible before you commit to it, not
+  // just after. Mirrors goalPeriodEndDate's rolling-period math exactly.
+  const previewMagnitude = parseFloat(newWeightLbs);
+  const previewDays =
+    newTimescale === "week" ? 7 : daysBetween(today, addMonths(today, newTimescale === "month" ? 1 : 3));
+  const previewDailyNeeded = Number.isNaN(previewMagnitude)
+    ? undefined
+    : ((goalSign === "lose" ? -previewMagnitude : previewMagnitude) * CALORIES_PER_LB) / previewDays;
+  const previewTooAggressive =
+    previewDailyNeeded !== undefined && Math.abs(previewDailyNeeded) > MAX_DAILY_DEFICIT;
+
   return (
     <div className="page">
       <header className="program-header">
@@ -65,6 +82,22 @@ export function TargetsPage() {
       </header>
 
       <div className="form">
+        <label className="field-label">maintenance calories</label>
+        <input
+          className="text-field"
+          inputMode="decimal"
+          value={maintenance}
+          onChange={(e) => setMaintenance(e.target.value)}
+          onBlur={save}
+        />
+        <p className="goals-hint">
+          the intake where your weight holds steady — set this once, rarely
+          touch it again. every goal's suggested deficit below is measured
+          against this number, capped at {MAX_DAILY_DEFICIT} kcal/day under
+          it, so the suggestion stays stable even as you adjust "calories"
+          below day to day.
+        </p>
+
         <label className="field-label">calories</label>
         <input
           className="text-field"
@@ -75,8 +108,9 @@ export function TargetsPage() {
         />
         <p className="goals-hint">
           "A" — the number you generally set. once you have an active
-          weight goal below, "B" (a suggested number informed by that goal)
-          shows up here too.
+          weight goal below, "B" (a suggested number informed by that goal,
+          never more than {MAX_DAILY_DEFICIT} kcal under maintenance) shows
+          up here too.
         </p>
         {suggestedCalories !== undefined && suggestedCalories !== state.targets.calories && (
           <div className="suggested-calorie-row">
@@ -157,6 +191,13 @@ export function TargetsPage() {
               add goal
             </button>
           </div>
+          {previewDailyNeeded !== undefined && (
+            <p className={`goals-hint ${previewTooAggressive ? "goal-warning" : ""}`}>
+              {previewTooAggressive
+                ? `⚠ needs ${signed(Math.round(previewDailyNeeded))}/day evenly — steeper than the ${MAX_DAILY_DEFICIT} kcal/day cap, so suggestions will fall behind this pace`
+                : `${signed(Math.round(previewDailyNeeded))}/day evenly · reasonable`}
+            </p>
+          )}
         </div>
 
         {goals.length === 0 ? (
@@ -164,8 +205,18 @@ export function TargetsPage() {
         ) : (
           <div className="goal-list">
             {goals.map((g) => {
-              const { target, achieved, daysRemaining, periodEndDate } = goalProgress(g, today);
+              const { target, achieved, daysTotal, daysRemaining, periodEndDate } = goalProgress(
+                g,
+                today
+              );
               const active = today >= g.startDate && today < periodEndDate;
+              // What an even daily pace would require, before any capping —
+              // purely informational, so a goal that's actually too
+              // aggressive for its own timescale is visible as such, rather
+              // than silently reinterpreted via the cap with no explanation.
+              const dailyNeeded = daysTotal > 0 ? target / daysTotal : target;
+              const tooAggressive = Math.abs(dailyNeeded) > MAX_DAILY_DEFICIT;
+              const cap = dailyNeeded < 0 ? -MAX_DAILY_DEFICIT : MAX_DAILY_DEFICIT;
               return (
                 <div className={`goal-card ${active ? "" : "goal-card-inactive"}`} key={g.id}>
                   <div className="goal-card-main">
@@ -175,6 +226,13 @@ export function TargetsPage() {
                     <span className="goal-card-sub">
                       {signed(target)} kcal goal · {signed(achieved)} so far
                       {active ? ` · ${daysRemaining}d left` : " · ended"}
+                    </span>
+                    <span className={`goal-card-sub ${tooAggressive ? "goal-warning" : ""}`}>
+                      {tooAggressive
+                        ? `⚠ needs ${signed(Math.round(dailyNeeded))}/day evenly — capped at ${signed(
+                            cap
+                          )}/day in suggestions, so this will run past ${periodEndDate}`
+                        : `${signed(Math.round(dailyNeeded))}/day evenly · reasonable`}
                     </span>
                   </div>
                   <button
