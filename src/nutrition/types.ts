@@ -51,18 +51,31 @@ export interface FreeDay {
 }
 
 export interface NutritionTargets {
+  /**
+   * Your usual daily ceiling ("A") — what you eat on a normal day, and the
+   * most a goal-driven suggestion is ever allowed to recommend. Stable; not
+   * meant to be overwritten by the day's suggestion (see `minCalories`).
+   */
   calories: number;
   proteinGrams: number;
   /**
    * A stable estimate of maintenance calories (the intake at which your
-   * weight holds steady) — set once and rarely touched, unlike `calories`
-   * (the day-to-day target, adjusted routinely). This is the only baseline
-   * goal-progress math is ever computed against: using the frequently-edited
-   * `calories` field for that created a feedback loop (editing today's
-   * target retroactively changed every past day's recorded progress, which
-   * changed the suggestion, which prompted editing the target again).
+   * weight holds steady) — set once and rarely touched. This is the only
+   * baseline goal-progress math is ever computed against: using the
+   * frequently-edited `calories` field for that created a feedback loop
+   * (editing today's target retroactively changed every past day's
+   * recorded progress, which changed the suggestion, which prompted
+   * editing the target again).
    */
   maintenanceCalories: number;
+  /**
+   * The floor a goal-driven suggestion can cut down to on a day it
+   * recommends eating less than usual ("down to 2,000 on days recommended
+   * by the algorithm") — a suggestion never goes below this, no matter how
+   * far behind a goal's raw math says you are; the goal's end date slips
+   * instead.
+   */
+  minCalories: number;
 }
 
 export interface ProgressPhotoMeta {

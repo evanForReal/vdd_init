@@ -98,14 +98,50 @@ it — by hand or via "use this" — can never rewrite history. Verified with
 Playwright: pressing "use this" repeatedly now converges and holds
 (confirmed exactly, not just "looks stable") rather than drifting.
 
-Also added, per explicit request: `MAX_DAILY_DEFICIT` (1500 kcal/day,
-symmetric — also caps a gain goal's suggested surplus) hard-clamps
-`suggestedDeltaTargetForDate`'s output, so an aggressive goal makes its
-own end date slip rather than ever producing an unreasonable daily
-number. The Targets tab shows a goal's even-pace daily requirement
-alongside a "reasonable" / "⚠ needs Xx/day, capped" label — both on
-existing goals and live as you fill out the add-goal form, before you
-commit to one.
+Also added, per explicit request: a fixed `MAX_DAILY_DEFICIT` (1500
+kcal/day, symmetric) hard-clamped `suggestedDeltaTargetForDate`'s output,
+so an aggressive goal makes its own end date slip rather than ever
+producing an unreasonable daily number.
+
+**Second bug, found immediately after that fix shipped:** a mild or
+on-pace goal (small `rawDelta`) still centered the suggestion on
+`maintenanceCalories` (e.g. 3400) rather than on `calories` (your actual
+stated max, e.g. 2600) — so on an ordinary day the app would suggest
+eating *up near or above maintenance*, well above your usual target, for
+no good reason. Reported directly: "my goal is to have 2,600 at max
+pretty much most days and down to 2,000 on days that are recommended by
+the algorithm." The fixed `MAX_DAILY_DEFICIT` constant was centered on
+the wrong anchor (maintenance) instead of the user's own range.
+
+Fixed by replacing the fixed constant with `minCalories`
+(`NutritionTargets`) — your own floor, alongside `calories` as the
+ceiling. `suggestedCalorieTargetForDate` now computes the raw
+maintenance-anchored delta exactly as before (that part of the math was
+correct — it's the real, physiologically-grounded "how much deficit is
+needed"), then clamps the *displayed* number into `[minCalories,
+calories]` — your own comfort range — rather than onto an abstract
+±1500-from-maintenance band. `maintenanceCalories` never appears as a
+target itself anymore, only as the internal anchor for measuring true
+progress. `suggestedDeltaTargetForDate` (used by replacement-mode) is
+now derived from the same clamped absolute number, so both modes are
+governed by the identical range.
+
+Also removed the "use this" button on both the Day page and Targets tab:
+it existed to let you manually adopt a suggestion as your new `calories`,
+but that's the wrong mental model once `calories`/`minCalories` are
+stable settings you set once — the suggestion is now auto-applied as the
+day's effective target directly (clamped, no action needed), with a
+plain informational note when it differs from your usual max. The Targets
+tab's goal-reasonableness check was updated to match: "too aggressive" now
+means a goal needs a deeper cut than `maintenanceCalories - minCalories`
+can deliver, not a fixed constant.
+
+Verified with Playwright against the user's actual settings (calories
+2600, maintenance 3400): a mild goal with no history now shows 2600 for
+today and the next three days (previously ~3400+); an aggressive goal
+correctly clamps to the 2000 floor; a scenario with 10 days of real
+history well under maintenance (meaning the goal is already far ahead of
+pace) still clamps at 2600 and never balloons upward past it.
 
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").

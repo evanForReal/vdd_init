@@ -33,11 +33,6 @@ import { addDays, addMonths, daysBetween, monthStart, quarterStart, todayISO, we
 // never duplicated or allowed to drift between call sites.
 export const CALORIES_PER_LB = 3500;
 
-// A deficit beyond this, sustained daily, isn't something to suggest no
-// matter what a goal's raw math would imply — this is the hard ceiling on
-// how aggressive a suggested daily deficit is ever allowed to be.
-export const MAX_DAILY_DEFICIT = 1500;
-
 function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
@@ -302,39 +297,52 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     return { target, achieved, daysTotal, daysRemaining, periodEndDate: periodEnd };
   }
 
-  // The most granular active goal (week beats month beats quarter) sets
-  // today's nudge — the most immediate timescale is the most actionable,
-  // and it adapts to how the period has actually gone so far: if you're
-  // behind, what's left gets a little harder; if you're ahead, it relaxes.
-  // Never punitive, never a hard wall — just the honest remaining math.
-  function suggestedDeltaTargetForDate(date: string): number | undefined {
+  // The most granular active goal's raw, UNCLAMPED daily nudge — the most
+  // immediate timescale is the most actionable, and it adapts to how the
+  // period has actually gone so far: if you're behind, what's left gets a
+  // little harder; if you're ahead, it relaxes. This is measured against
+  // `maintenanceCalories` (the physiological truth), so on its own it can
+  // land anywhere — `suggestedCalorieTargetForDate` below is what actually
+  // bounds it into your stated comfort range before it's ever shown.
+  function rawGoalDeltaForDate(date: string): number | undefined {
     const active = activeGoalsForDate(date);
     if (active.length === 0) return undefined;
     const order: GoalTimescale[] = ["week", "month", "quarter"];
     const goal = active.sort((a, b) => order.indexOf(a.timescale) - order.indexOf(b.timescale))[0];
     const { target, achieved, periodEndDate } = goalProgress(goal, addDays(date, -1));
     const daysRemainingFromToday = Math.max(1, daysBetween(date, periodEndDate));
-    const raw = (target - achieved) / daysRemainingFromToday;
-    // Never suggest a deficit (or, symmetrically, a surplus for a gain goal)
-    // steeper than MAX_DAILY_DEFICIT, no matter how far behind a goal is —
-    // a rough week should make the goal's end date slip, not push the daily
-    // nudge into something unreasonable to follow.
-    return Math.round(Math.max(-MAX_DAILY_DEFICIT, Math.min(MAX_DAILY_DEFICIT, raw)));
+    return (target - achieved) / daysRemainingFromToday;
+  }
+
+  // The actual number to eat today, if a weight goal is active — always
+  // within [minCalories, calories], your own stated comfort range ("2,600
+  // at max most days, down to 2,000 on days the algorithm recommends"), no
+  // matter how far behind or ahead of pace the raw goal math says. A goal
+  // that would need a deeper cut than minCalories allows just takes longer
+  // than planned — the range never stretches to accommodate it. undefined
+  // when no weight goal is active (nothing to suggest).
+  function suggestedCalorieTargetForDate(date: string): number | undefined {
+    const rawDelta = rawGoalDeltaForDate(date);
+    if (rawDelta === undefined) return undefined;
+    const extra = extraCaloriesForDate(date);
+    const floor = state.targets.minCalories + extra;
+    const ceiling = state.targets.calories + extra;
+    const raw = state.targets.maintenanceCalories + extra + rawDelta;
+    return Math.round(Math.min(ceiling, Math.max(floor, raw)));
+  }
+
+  // The delta-mode (replacement-logging) equivalent — derived from the
+  // same bounded absolute number above, relative to your usual ceiling, so
+  // it's always <= 0 (never suggests eating more than usual) and never
+  // cuts deeper than minCalories - calories.
+  function suggestedDeltaTargetForDate(date: string): number | undefined {
+    const absolute = suggestedCalorieTargetForDate(date);
+    if (absolute === undefined) return undefined;
+    return absolute - (state.targets.calories + extraCaloriesForDate(date));
   }
 
   function deltaTargetForDate(date: string): number | undefined {
     return manualDeltaTargetForDate(date) ?? suggestedDeltaTargetForDate(date);
-  }
-
-  // The absolute-mode equivalent of deltaTargetForDate's suggestion: your
-  // usual baseline intake (what you've manually set, "A"), adjusted by the
-  // same goal-derived nudge used in replacement mode ("B" — the number
-  // that would be ideal for hitting your stated weight goals today).
-  // undefined when no weight goal is active, same as the delta version.
-  function suggestedCalorieTargetForDate(date: string): number | undefined {
-    const delta = suggestedDeltaTargetForDate(date);
-    if (delta === undefined) return undefined;
-    return state.targets.maintenanceCalories + extraCaloriesForDate(date) + delta;
   }
 
   // Calendar-aligned (not goal-anchored, unlike WeightGoal's rolling
