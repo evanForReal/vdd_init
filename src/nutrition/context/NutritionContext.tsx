@@ -249,19 +249,17 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  // A day you haven't marked complete can't be trusted as "this is
-  // everything I ate" — logged entries on an in-progress or abandoned day
-  // are a lower bound, not the real total, so counting them at face value
-  // would let goal progress quietly ride on incomplete data. Instead such a
-  // day counts as a flat penalty: assume the worst (that you went over)
-  // rather than the best (that logging stopped because there was nothing
-  // more to log). Marking a day complete is what makes it count for real.
-  const INCOMPLETE_DAY_PENALTY = 1000;
-
   // A day's net deficit contribution toward a weight goal, regardless of
   // which mode it was logged in — negative is good (ate less than
   // baseline), the same sign convention replacement-mode deltas already
-  // use.
+  // use. A day you haven't marked complete is excluded entirely (0
+  // contribution, as if it doesn't exist for this ledger) — not counted at
+  // its logged-so-far total (an incomplete day's entries are a lower
+  // bound, not the real total) and not penalized either; marking a day
+  // complete is what makes it count for real, in either direction. This
+  // naturally covers free days too (never marked complete, so excluded the
+  // same way) and zero-entry days (also excluded, same mechanism) without
+  // needing their own special cases.
   //
   // The baseline here is deliberately `maintenanceCalories`, NOT
   // `state.targets.calories` — `calories` is the day-to-day target you
@@ -272,19 +270,9 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
   // is a stable physiological estimate you set once, so past days' progress
   // stays fixed history.
   function dailyDeficitForDate(date: string): number {
-    // A free day is deliberately not logged at all — that's the whole
-    // point of marking one — so it's excluded, same as a day with zero
-    // tracking info, never the incomplete-day penalty below.
-    if (isFreeDay(date)) return 0;
+    if (!isDayComplete(date)) return 0;
     const dayEntries = entriesForDate(date);
-    // Zero tracking info isn't a lower-bound estimate of anything — it's
-    // not a data point at all, so it's excluded (0 contribution), not
-    // penalized. The penalty below is specifically for a day with SOME
-    // logged entries that was never marked complete: that data exists but
-    // can't be trusted as the full picture, which is a different problem
-    // than no data existing at all.
     if (dayEntries.length === 0) return 0;
-    if (!isDayComplete(date)) return INCOMPLETE_DAY_PENALTY;
     if (modeForDate(date) === "delta") {
       return dayEntries.reduce((sum, e) => sum + e.calories.value, 0);
     }

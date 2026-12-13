@@ -145,33 +145,36 @@ pace) still clamps at 2600 and never balloons upward past it.
 
 `dailyDeficitForDate` now gates on day-completeness after all (ISSUE-3's
 deferral was explicitly revisited and overridden by request — see there
-for the mechanism). An incomplete day contributes a flat `+1000` penalty
-instead of its logged-so-far total, on the reasoning that a day you
-haven't finished logging is a lower bound on what you ate, not the real
-number, so crediting it at face value would let goal progress quietly
-ride on incomplete data. This applies retroactively to all existing
-history too. A free day is explicitly exempted — it stays 0 regardless of
-completeness, since not logging anything is the entire point of marking
-one free, not a sign of incomplete data.
+for the full history of how this landed). **Current, final rule:** a day
+not marked complete is excluded entirely (0 contribution, as if it
+doesn't exist for this ledger) — never counted at its logged-so-far
+total, and no penalty either. This went through two intermediate designs
+before settling here (both tried, both superseded by further requests,
+kept below for the record rather than silently erased):
 
-**Bug found and fixed immediately after that shipped:** the penalty check
-ran before checking whether the day had any entries at all, so a day with
-genuinely zero tracking information — nothing logged, period — also got
-the +1000 penalty, exactly as if it were a partially-logged day someone
-forgot to mark complete. Those are different problems: a partially-logged
-incomplete day has real data that's a known-unreliable lower bound (worth
-penalizing, so it can't pass as "probably fine"); a day with zero entries
-has no data point at all (nothing to distrust, nothing to credit either).
-Reported directly, with the fix spelled out: remove the penalty for
-zero-entry days and exclude them from every total entirely, not just
-floor them at 0. Fixed by reordering the checks in `dailyDeficitForDate`:
-`isFreeDay` and "zero entries logged" are both checked (and return 0,
-excluded) *before* the completeness check, so the `+1000` penalty is now
-reached only for a day that has at least one real entry and still wasn't
-marked complete. Verified with Playwright: a goal spanning a zero-entry
-incomplete day, a logged-but-incomplete day, a logged-and-complete day, a
-free day, and today (zero entries) computed to exactly the hand-derived
-sum (0 + 1000 + real deficit + 0 + 0).
+1. First pass gated on completeness with a flat `+1000` penalty for any
+   incomplete day (reasoning: logged entries on an unfinished day are a
+   lower bound, not the real total, so crediting them at face value would
+   let goal progress quietly ride on incomplete data — better to assume
+   the worst than the best).
+2. Then: the penalty check ran before checking whether the day had *any*
+   entries at all, so a day with zero tracking information got the same
+   +1000 as a partially-logged one — fixed by excluding zero-entry days
+   from the penalty specifically (0, not +1000), while keeping the
+   penalty for days with some real entries that still weren't marked
+   complete.
+3. **Final:** the penalty mechanism was dropped entirely by request — no
+   day not marked complete counts for anything, full stop, regardless of
+   whether it has entries, some entries, or none. This also means a free
+   day (never marked complete under normal use) is now excluded by the
+   exact same mechanism as everything else, with no special case needed
+   for it.
+
+Applies retroactively to all existing history, as every version of this
+rule has. Verified with Playwright against a 5-day mixed scenario
+(zero-entry incomplete, logged-but-incomplete, logged-and-complete, free,
+and today/zero-entries) — only the one complete logged day contributed
+to "achieved so far," matching the hand-derived sum exactly.
 
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").
@@ -187,23 +190,25 @@ concrete reason (the habit log in particular needs real example data from
 actually living with the goal system before its shape is worth guessing at).
 
 ### ISSUE-3 — day completeness now gates goal-progress math
-**Status:** built — `dailyDeficitForDate` gates on it (see ISSUE-2); no
-analytics/statistics view exists yet beyond that
+**Status:** built — `dailyDeficitForDate` gates on it (see ISSUE-2 for the
+full history of how the rule evolved); no analytics/statistics view
+exists yet beyond that
 **Area:** `src/nutrition/types.ts` (`CompletedDay`), `NutritionContext.tsx`
-(`isDayComplete`, `setDayComplete`, `completeDatesIn`, `dailyDeficitForDate`,
-`INCOMPLETE_DAY_PENALTY`), Day page checkbox
+(`isDayComplete`, `setDayComplete`, `completeDatesIn`, `dailyDeficitForDate`),
+Day page checkbox
 
 A day can be marked "complete" by hand. Originally this flag had no
 consumer at all — goal-progress math deliberately did not gate on it
 (see the old reasoning this entry used to carry: most history predates
 the checkbox, so gating would've silently zeroed out real progress for
 anyone who hadn't adopted the habit yet). That deferral was explicitly
-revisited by request: incomplete days (other than free days) now count
-as a flat `+1000` penalty in `dailyDeficitForDate` rather than 0 or their
-real logged total. Verified with Playwright: a goal spanning an
-incomplete logged day, a complete logged day, a free day, and today
-(also incomplete by default) computed to exactly the hand-derived sum
-(+1000, real deficit, 0, +1000).
+revisited by request, went through a couple of intermediate designs
+(a flat penalty for incomplete days; then exempting zero-entry days from
+that penalty specifically), and landed on the simplest possible final
+rule: a day not marked complete is excluded from `dailyDeficitForDate`
+entirely — no penalty, no partial credit, just not counted, same as if
+the day didn't exist for this ledger. See ISSUE-2 for the full
+blow-by-blow and the Playwright verification of the final behavior.
 
 `completeDatesIn(dates)` still exists for a *future* multi-day statistic
 (average daily calories, adherence rate, whatever gets built) to filter
