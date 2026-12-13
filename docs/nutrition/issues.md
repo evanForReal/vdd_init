@@ -145,19 +145,33 @@ pace) still clamps at 2600 and never balloons upward past it.
 
 `dailyDeficitForDate` now gates on day-completeness after all (ISSUE-3's
 deferral was explicitly revisited and overridden by request — see there
-for the mechanism). This supersedes the "unlogged day contributes 0"
-framing above for any day that isn't a free day: an incomplete day no
-longer contributes 0 (neutral) or its logged-so-far total (potentially a
-severe undercount) — it contributes a flat `+1000` penalty instead, on
-the reasoning that a day you haven't finished logging is a lower bound on
-what you ate, not the real number, so crediting it at face value would
-let goal progress quietly ride on incomplete data. This applies
-retroactively to all existing history too: any already-logged day never
-marked complete now counts as +1000 rather than its real total, which can
-visibly shift "achieved so far" on any goal spanning such days. A free
-day is explicitly exempted — it stays 0 regardless of completeness, since
-not logging anything is the entire point of marking one free, not a sign
-of incomplete data.
+for the mechanism). An incomplete day contributes a flat `+1000` penalty
+instead of its logged-so-far total, on the reasoning that a day you
+haven't finished logging is a lower bound on what you ate, not the real
+number, so crediting it at face value would let goal progress quietly
+ride on incomplete data. This applies retroactively to all existing
+history too. A free day is explicitly exempted — it stays 0 regardless of
+completeness, since not logging anything is the entire point of marking
+one free, not a sign of incomplete data.
+
+**Bug found and fixed immediately after that shipped:** the penalty check
+ran before checking whether the day had any entries at all, so a day with
+genuinely zero tracking information — nothing logged, period — also got
+the +1000 penalty, exactly as if it were a partially-logged day someone
+forgot to mark complete. Those are different problems: a partially-logged
+incomplete day has real data that's a known-unreliable lower bound (worth
+penalizing, so it can't pass as "probably fine"); a day with zero entries
+has no data point at all (nothing to distrust, nothing to credit either).
+Reported directly, with the fix spelled out: remove the penalty for
+zero-entry days and exclude them from every total entirely, not just
+floor them at 0. Fixed by reordering the checks in `dailyDeficitForDate`:
+`isFreeDay` and "zero entries logged" are both checked (and return 0,
+excluded) *before* the completeness check, so the `+1000` penalty is now
+reached only for a day that has at least one real entry and still wasn't
+marked complete. Verified with Playwright: a goal spanning a zero-entry
+incomplete day, a logged-but-incomplete day, a logged-and-complete day, a
+free day, and today (zero entries) computed to exactly the hand-derived
+sum (0 + 1000 + real deficit + 0 + 0).
 
 **Still deferred, genuinely not built:**
 - The habit-log (free-text noticed-pattern entries like "3 oat lattes").

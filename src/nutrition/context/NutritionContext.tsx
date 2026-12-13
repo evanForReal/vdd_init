@@ -261,9 +261,7 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
   // A day's net deficit contribution toward a weight goal, regardless of
   // which mode it was logged in — negative is good (ate less than
   // baseline), the same sign convention replacement-mode deltas already
-  // use. A day with nothing logged contributes 0 (no data, not "perfect"),
-  // so an unlogged day never fakes progress either direction — except when
-  // it's an incomplete day, handled above.
+  // use.
   //
   // The baseline here is deliberately `maintenanceCalories`, NOT
   // `state.targets.calories` — `calories` is the day-to-day target you
@@ -275,11 +273,18 @@ export function NutritionProvider({ children }: { children: ReactNode }) {
   // stays fixed history.
   function dailyDeficitForDate(date: string): number {
     // A free day is deliberately not logged at all — that's the whole
-    // point of marking one — so it stays neutral (0) regardless of
-    // completeness, never the incomplete-day penalty.
-    if (!isFreeDay(date) && !isDayComplete(date)) return INCOMPLETE_DAY_PENALTY;
+    // point of marking one — so it's excluded, same as a day with zero
+    // tracking info, never the incomplete-day penalty below.
+    if (isFreeDay(date)) return 0;
     const dayEntries = entriesForDate(date);
+    // Zero tracking info isn't a lower-bound estimate of anything — it's
+    // not a data point at all, so it's excluded (0 contribution), not
+    // penalized. The penalty below is specifically for a day with SOME
+    // logged entries that was never marked complete: that data exists but
+    // can't be trusted as the full picture, which is a different problem
+    // than no data existing at all.
     if (dayEntries.length === 0) return 0;
+    if (!isDayComplete(date)) return INCOMPLETE_DAY_PENALTY;
     if (modeForDate(date) === "delta") {
       return dayEntries.reduce((sum, e) => sum + e.calories.value, 0);
     }
