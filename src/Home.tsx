@@ -10,12 +10,14 @@ export function Home({
   onEnterTd,
   onEnterBetterD,
   onEnterBlog,
+  onEnterAudiobook,
 }: {
   onEnterWorkout: () => void;
   onEnterNutrition: () => void;
   onEnterTd: () => void;
   onEnterBetterD: () => void;
   onEnterBlog: () => void;
+  onEnterAudiobook: () => void;
 }) {
   const [showBookmarks, setShowBookmarks] = useState(false);
 
@@ -50,6 +52,9 @@ export function Home({
             </button>
             <button className="orb orb-bd" onClick={onEnterBetterD}>
               <span className="orb-label">d</span>
+            </button>
+            <button className="orb orb-ab" onClick={onEnterAudiobook}>
+              <span className="orb-label">a</span>
             </button>
           </div>
         </div>
