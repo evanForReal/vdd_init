@@ -140,6 +140,65 @@ whether playback survives the phone's screen locking (the realistic way
 someone "listens to an audiobook") is unverified — this needs checking on
 the user's actual phone, not assumed from the architecture alone.
 
+### ISSUE-6 — the repo-stored seed library, and its one-way boundary
+**Status:** built
+**Area:** `scripts/extract-audiobook.mjs`, `public/audiobooks/` (`index.json`
++ one `<id>.json` per book), `src/audiobook/context/AudiobookContext.tsx`
+(`seedFromRepoLibrary`), `src/audiobook/textProcessing.ts`
+
+Books added via the live in-app converter stay purely local to the device
+that added them (by design, for a zero-backend app) -- which meant there
+was no way to get a book onto a second device, or for a book to be added
+on the user's behalf by someone else working in the repo, without
+re-running the whole PDF-picker flow by hand on every device. Requested
+directly: "the library of audiobooks stored in an appropriate data file
+on the github repo, which i should be able to access and download from
+my phone."
+
+**What this is:** `npm run extract-audiobook -- <path-to-pdf> [--id] [--title] [--author]`
+is a manual, run-once-per-book dev tool (not wired into `npm run build` --
+deliberately not an automatic, every-deploy dependency on an external
+system binary) that shells out to `pdftotext` (poppler-utils) to get
+"pages of lines," then runs the *exact same* cleanup/chunking heuristics
+the live browser converter uses (`textProcessing.ts`, shared by both --
+extracted from the original browser-only `textExtract.ts` specifically so
+the two paths can't quietly drift apart). It writes
+`public/audiobooks/<id>.json` (full chunked text) and updates
+`public/audiobooks/index.json` (a lightweight manifest: id/title/author/
+chunk count). These are plain static assets, shipped with every deploy
+like any other file in `public/`.
+
+On load, `AudiobookContext` fetches that manifest and imports (once, by
+id -- never overwriting a book already present locally) any book not yet
+on the current device: metadata into the usual localStorage list, chunk
+text into IndexedDB, exactly as if it had been added locally. This is
+what makes "access and download from my phone" true for an already-seeded
+book: open the app on any device and it's just there.
+
+**The boundary that's NOT crossed, stated plainly:** this is a one-way,
+build-time pipeline -- repo → every device -- not a sync layer. A book
+added live from a phone's file picker is NOT written back to the repo;
+doing that would mean embedding a GitHub-write credential in this app's
+public client-side JavaScript, which anyone visiting the deployed site
+could read out and use to push to the repo. That's a real security hole,
+not a missing feature to build later. Getting a new book into the
+repo-seeded set requires someone (the user, or an agent working in this
+repo on their behalf) to actually run the extraction script and commit
+the result -- the same way any other content gets added to this codebase.
+
+**Public-repo copyright consideration, stated plainly, not resolved by
+this script:** this repository is public. Whatever `extract-audiobook.mjs`
+writes to `public/audiobooks/` is a full, plain-text, publicly
+downloadable copy of that PDF's content -- readable by anyone, not just
+the user. The script's own header comment says this; it cannot and does
+not check whether a given PDF is actually safe to redistribute this way.
+The first book seeded (`what-is-entropy-baez.json`, John C. Baez's *What
+Is Entropy?*) checked out specifically because its own PDF metadata
+pointed at the author's UCR faculty page -- it's his own freely-shared
+booklet. That same judgment call has to be made by hand for every future
+book before running the script on it; a purchased novel or a textbook
+under normal copyright should not go through this path.
+
 ### What's deliberately NOT a limitation, just how it works
 - **Pause restarts the current chunk from its beginning**, rather than
   resuming mid-sentence — a deliberate choice over fighting
