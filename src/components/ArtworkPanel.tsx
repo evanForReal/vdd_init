@@ -36,10 +36,11 @@ export function ArtworkPanel({
     Math.abs(seed.length + artwork.id.length) % FALLBACK_WASHES.length
   ];
   const credit = `${artwork.title} — ${artwork.artist}, ${artwork.year} · ${artwork.museum}`;
-  // Bookmarking only makes sense where a panel reads as "one specific
-  // painting" — the hero backdrop is decorative scenery behind the home
-  // orbs, and the raw blog variant is deliberately sparse, so both skip it.
-  const showBookmark = variant === "panel";
+  // The raw blog variant is deliberately sparse (no credit, no scrim --
+  // see its own CSS override below), so it skips the bookmark control too.
+  // Hero backdrops (the home screen, a program page) and regular panels
+  // both show one specific painting, so both can be bookmarked.
+  const showBookmark = variant !== "raw";
 
   return (
     <div

@@ -1,6 +1,6 @@
 // A chunk-at-a-time player over window.speechSynthesis -- the same API
 // src/betterd/speech.ts already uses for one-off utterances, generalized
-// here into a lookahead queue with resume/rate/pause support.
+// here into an auto-advancing queue with resume/rate/pause support.
 //
 // Pause is implemented as "cancel the current utterance, remember its
 // index" rather than the browser's own speechSynthesis.pause()/resume() --
@@ -8,13 +8,19 @@
 // particular has long-standing bugs getting stuck paused). Resuming
 // re-speaks the current chunk from its start, a small, predictable cost.
 //
-// Gapless playback: rather than wait for each utterance's onend event,
-// then run JS, then call speak() for the next one (a callback round-trip
-// per chunk that's an audible gap waiting to happen), several utterances
-// ahead are queued with speechSynthesis.speak() up front -- the Web Speech
-// spec guarantees utterances play in call order, so the browser's own
-// queue chains them with whatever gap it can manage, not whatever gap a
-// JS event round-trip adds on top.
+// Deliberately NOT a lookahead queue: an earlier version called speak()
+// for several chunks ahead of time (to avoid any JS round-trip between
+// utterances), which triggered a real, confirmed-on-device iOS Safari bug
+// -- queuing more than one utterance before the current one finishes makes
+// every utterance after the first play silently (the utterance lifecycle
+// events still fire on schedule, so the UI shows playback advancing
+// normally, but no audio actually comes out). Verified via a real iPhone
+// screen recording: audio track present but digitally silent throughout
+// while the reader's caption and progress visibly advanced through
+// several chunks. The only reliably audible pattern on iOS is strictly
+// sequential: speak(), wait for that utterance's own onend, only then
+// speak() the next one. The JS round-trip that adds is a few
+// milliseconds, not an audible gap.
 export interface PlayerCallbacks {
   onChunkStart?: (index: number) => void;
   onFinished?: () => void;
@@ -52,7 +58,9 @@ function getVoicesAsync(): Promise<SpeechSynthesisVoice[]> {
 // (narration text here is always English -- see AudiobookChunk's doc
 // comment on why there's no per-book language yet), strongly prefer a
 // local/on-device voice over a network one (a network voice adds real
-// per-utterance latency, directly undermining gapless playback), mildly
+// per-utterance startup latency, which shows up as an audible pause
+// between every chunk since playback is strictly sequential -- see
+// ChunkPlayer's own comment on why it isn't a lookahead queue), mildly
 // prefer a name that advertises itself as higher quality.
 function scoreVoice(voice: SpeechSynthesisVoice): number {
   if (!voice.lang?.toLowerCase().startsWith("en")) return -1;
@@ -72,17 +80,9 @@ async function pickEnglishVoice(): Promise<SpeechSynthesisVoice | undefined> {
   return candidates[0].v;
 }
 
-// How many chunks beyond the one currently speaking stay queued with the
-// browser at once. Large enough that the queue never runs dry between a
-// chunk starting and its onstart handler topping it back up; small enough
-// that changing speed/seeking (which cancels the whole queue) never has to
-// discard more than a few seconds of lookahead.
-const LOOKAHEAD = 4;
-
 export class ChunkPlayer {
   private chunks: string[];
   private index: number;
-  private queuedUpTo: number;
   private rate: number;
   private voice: SpeechSynthesisVoice | undefined;
   private callbacks: PlayerCallbacks;
@@ -91,7 +91,6 @@ export class ChunkPlayer {
   constructor(chunks: string[], startIndex: number, rate: number, callbacks: PlayerCallbacks) {
     this.chunks = chunks;
     this.index = Math.min(Math.max(startIndex, 0), Math.max(chunks.length - 1, 0));
-    this.queuedUpTo = this.index - 1;
     this.rate = rate;
     this.callbacks = callbacks;
     // Fire-and-forget: `lang` alone (set unconditionally in speakOne, no
@@ -116,12 +115,14 @@ export class ChunkPlayer {
       if (!this.playing) return;
       this.index = i;
       this.callbacks.onChunkStart?.(i);
-      this.queueUpcoming();
     };
     utter.onend = () => {
-      if (this.playing && i === this.chunks.length - 1) {
+      if (!this.playing) return;
+      if (i === this.chunks.length - 1) {
         this.playing = false;
         this.callbacks.onFinished?.();
+      } else {
+        this.speakOne(i + 1);
       }
     };
     utter.onerror = (e) => {
@@ -134,19 +135,11 @@ export class ChunkPlayer {
     window.speechSynthesis.speak(utter);
   }
 
-  private queueUpcoming(): void {
-    while (this.playing && this.queuedUpTo < this.chunks.length - 1 && this.queuedUpTo < this.index + LOOKAHEAD) {
-      this.queuedUpTo++;
-      this.speakOne(this.queuedUpTo);
-    }
-  }
-
   play(): void {
     if (this.playing || this.index >= this.chunks.length) return;
     this.playing = true;
     window.speechSynthesis.cancel();
-    this.queuedUpTo = this.index - 1;
-    this.queueUpcoming();
+    this.speakOne(this.index);
   }
 
   pause(): void {
