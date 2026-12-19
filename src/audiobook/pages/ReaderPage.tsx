@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAudiobooks } from "../context/AudiobookContext";
 import { ChunkPlayer, speechSynthesisSupported } from "../tts";
 import { PauseIcon, PlayIcon } from "../components/Icons";
+import { ChaptersSheet } from "../components/ChaptersSheet";
 import type { PlaybackRate } from "../types";
 
 const RATES: PlaybackRate[] = [1, 1.5, 2, 3];
@@ -14,6 +15,7 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
   const [isPlaying, setIsPlaying] = useState(false);
   const [index, setIndex] = useState(book?.currentChunkIndex ?? 0);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [chaptersOpen, setChaptersOpen] = useState(false);
   const playerRef = useRef<ChunkPlayer | null>(null);
 
   useEffect(() => {
@@ -51,6 +53,18 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chunks, bookId]);
 
+  // The chapter containing the current chunk -- the last chapter whose
+  // start is at or before it. Chapters are a navigation aid layered on top
+  // of continuous playback, never a pause point, so this is purely display.
+  const chapters = book?.chapters ?? [];
+  const currentChapter = useMemo(() => {
+    let current: { title: string; number: number } | undefined;
+    chapters.forEach((c, i) => {
+      if (c.chunkIndex <= index) current = { title: c.title, number: i + 1 };
+    });
+    return current;
+  }, [chapters, index]);
+
   if (!book) {
     return (
       <div className="page">
@@ -78,11 +92,17 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
   function skip(delta: number) {
     const player = playerRef.current;
     if (!player) return;
-    player.seek(player.currentIndex + delta);
-    // A paused seek never speaks (speakCurrent only runs if play() follows),
-    // so it never fires the onChunkStart event the displayed index/caption
-    // normally updates from -- update them directly here too, or skipping
-    // while paused would silently do nothing visible.
+    seekTo(player.currentIndex + delta);
+  }
+
+  function seekTo(chunkIndex: number) {
+    const player = playerRef.current;
+    if (!player) return;
+    player.seek(chunkIndex);
+    // A paused seek never speaks (speakOne only runs once play() has been
+    // called), so it never fires the onChunkStart event the displayed
+    // index/caption/chapter normally update from -- update them directly
+    // here too, or seeking while paused would silently do nothing visible.
     setIndex(player.currentIndex);
     setCurrentChunkIndex(bookId, player.currentIndex);
     setIsPlaying(player.isPlaying);
@@ -134,20 +154,30 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
           <div className="audiobook-progress-track">
             <div className="audiobook-progress-fill" style={{ width: `${pct}%` }} />
           </div>
-          <p className="audiobook-progress-label">
-            chunk {Math.min(index + 1, total)} of {total}
-          </p>
+          <div className="audiobook-progress-label">
+            <span>
+              {currentChapter
+                ? `${currentChapter.title.toLowerCase()} \u00b7 chapter ${currentChapter.number} of ${chapters.length}`
+                : "now playing"}
+            </span>
+            <span>{pct}%</span>
+          </div>
+          {chapters.length > 0 && (
+            <button className="text-btn audiobook-chapters-btn" onClick={() => setChaptersOpen(true)}>
+              chapters
+            </button>
+          )}
 
           <p className="audiobook-caption">{currentText}</p>
 
           <div className="audiobook-transport">
-            <button className="icon-btn" onClick={() => skip(-1)} aria-label="Previous chunk">
+            <button className="icon-btn subtle" onClick={() => skip(-1)} aria-label="Back a bit">
               ‹
             </button>
             <button className="primary-btn audiobook-play-btn" onClick={togglePlay}>
               {isPlaying ? <PauseIcon /> : <PlayIcon />}
             </button>
-            <button className="icon-btn" onClick={() => skip(1)} aria-label="Next chunk">
+            <button className="icon-btn subtle" onClick={() => skip(1)} aria-label="Ahead a bit">
               ›
             </button>
           </div>
@@ -163,6 +193,18 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
               </button>
             ))}
           </div>
+
+          {chaptersOpen && (
+            <ChaptersSheet
+              chapters={chapters}
+              currentChunkIndex={index}
+              onSelect={(chunkIndex) => {
+                seekTo(chunkIndex);
+                setChaptersOpen(false);
+              }}
+              onClose={() => setChaptersOpen(false)}
+            />
+          )}
         </>
       )}
     </div>

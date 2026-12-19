@@ -55,7 +55,14 @@ function slugify(s) {
 
 let text;
 try {
-  text = execFileSync("pdftotext", [pdfPath, "-"], {
+  // -layout preserves each line's original horizontal position -- without
+  // it, a table-of-contents row's dot-leader-aligned page number often
+  // lands on its own separate output line (pdftotext's default reading
+  // order treats the wide gap before a right-aligned number as a column
+  // break), which silently defeats chapter detection below (it expects
+  // "title . . . N" on one line, matching how pdfjs's Y-position-based
+  // line reconstruction already sees it in the browser).
+  text = execFileSync("pdftotext", ["-layout", pdfPath, "-"], {
     maxBuffer: 1024 * 1024 * 64,
   }).toString("utf8");
 } catch (err) {
@@ -68,7 +75,7 @@ try {
 
 const pages = text.split("\f").map((page) => page.split("\n"));
 const filename = basename(pdfPath);
-const { title: guessedTitle, chunks } = processPagesIntoBook(pages, undefined, filename);
+const { title: guessedTitle, chunks, chapters } = processPagesIntoBook(pages, undefined, filename);
 
 const title = flagValue("title") || guessedTitle;
 const author = flagValue("author");
@@ -80,12 +87,14 @@ if (chunks.length === 0) {
 }
 
 mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, `${id}.json`), JSON.stringify({ id, title, author, chunks }));
+writeFileSync(join(outDir, `${id}.json`), JSON.stringify({ id, title, author, chunks, chapters }));
 
 const index = existsSync(indexPath) ? JSON.parse(readFileSync(indexPath, "utf8")) : [];
 const entry = { id, title, author, totalChunks: chunks.length };
 const next = [...index.filter((b) => b.id !== id), entry];
 writeFileSync(indexPath, JSON.stringify(next, null, 2));
 
-console.log(`Wrote public/audiobooks/${id}.json (${chunks.length} chunks, title "${title}")`);
+console.log(
+  `Wrote public/audiobooks/${id}.json (${chunks.length} chunks, ${chapters.length} chapters detected, title "${title}")`
+);
 console.log(`Updated public/audiobooks/index.json (${next.length} book${next.length === 1 ? "" : "s"})`);

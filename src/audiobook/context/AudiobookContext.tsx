@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Audiobook, AudiobookChunk, AudiobookLibraryState, AudiobookStatus, PlaybackRate } from "../types";
+import type { Audiobook, AudiobookChunk, AudiobookLibraryState, AudiobookStatus, Chapter, PlaybackRate } from "../types";
 import { deleteChunks, emptyBookMeta, loadChunks, loadLibraryState, saveChunks, saveLibraryState } from "../storage";
 import { extractBookFromPdf } from "../textExtract";
 
@@ -15,6 +15,7 @@ interface RepoBookFile {
   title: string;
   author?: string;
   chunks: AudiobookChunk[];
+  chapters?: Chapter[];
 }
 
 // Books seeded into the repo (via `npm run extract-audiobook`, see
@@ -41,7 +42,7 @@ async function seedFromRepoLibrary(
         const res = await fetch(`${import.meta.env.BASE_URL}audiobooks/${entry.id}.json`);
         if (!res.ok) return null;
         const book = (await res.json()) as RepoBookFile;
-        const meta = emptyBookMeta(book.id, book.title, book.author, book.chunks.length);
+        const meta = emptyBookMeta(book.id, book.title, book.author, book.chunks.length, book.chapters ?? []);
         return { meta, chunks: book.chunks };
       })
     );
@@ -99,7 +100,7 @@ export function AudiobookProvider({ children }: { children: ReactNode }) {
     const extracted = await extractBookFromPdf(file);
     const id = uid();
     await saveChunks(id, extracted.chunks);
-    const book = emptyBookMeta(id, extracted.title, extracted.author, extracted.chunks.length);
+    const book = emptyBookMeta(id, extracted.title, extracted.author, extracted.chunks.length, extracted.chapters);
     setState((s) => ({ ...s, books: [...s.books, book] }));
     return book;
   }

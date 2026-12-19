@@ -1,11 +1,24 @@
-// A book's narration-ready text, split into short, speakable pieces (a
-// sentence or a small group of them). Chunking exists for two reasons: (1)
-// SpeechSynthesisUtterance has known truncation/reliability bugs on long
-// strings in some browsers, and (2) a chunk index is the unit resume/
+// A book's narration-ready text, split into speakable pieces (a paragraph
+// or a small group of sentences). Chunking exists for two reasons: (1)
+// SpeechSynthesisUtterance has known truncation/reliability bugs on very
+// long strings in some browsers, and (2) a chunk index is the unit resume/
 // progress is tracked against -- "page 143 of an audio file" doesn't exist
-// here, "chunk 212 of 480" does.
+// here, "chunk 42 of 180" does. Chunks are an internal bookkeeping detail,
+// never shown to the listener directly -- see Chapter below for what
+// actually surfaces in the UI.
 export interface AudiobookChunk {
   text: string;
+}
+
+// A best-effort chapter heading, detected from the PDF's own table of
+// contents (src/audiobook/textProcessing.ts) and resolved to the chunk it
+// actually starts at. Purely a navigation aid layered on top of
+// continuous chunk-stream playback -- playing never stops at a chapter
+// boundary, it's just where the "jump to..." menu can take you, and what
+// the reader displays in place of a raw chunk count.
+export interface Chapter {
+  title: string;
+  chunkIndex: number;
 }
 
 export type AudiobookStatus = "to-listen" | "listening" | "done";
@@ -28,6 +41,7 @@ export interface Audiobook {
   /** Resume point -- the next chunk to speak when playback resumes. */
   currentChunkIndex: number;
   rate: PlaybackRate;
+  chapters: Chapter[];
   /** `SpeechSynthesisVoice.voiceURI` of the last voice used, if any was
    *  explicitly chosen -- voices are enumerated live from the browser, not
    *  stored as a catalog, since the available set varies by device/OS. */

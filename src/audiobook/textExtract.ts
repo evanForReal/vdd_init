@@ -5,7 +5,7 @@
 // Loading it with a dynamic import lets Vite split it into its own chunk,
 // fetched only when a PDF is actually being extracted.
 import type * as PdfjsLib from "pdfjs-dist";
-import type { AudiobookChunk } from "./types";
+import type { AudiobookChunk, Chapter } from "./types";
 import { processPagesIntoBook } from "./textProcessing";
 
 let pdfjsPromise: Promise<typeof PdfjsLib> | null = null;
@@ -31,6 +31,7 @@ export interface ExtractedBook {
   title: string;
   author?: string;
   chunks: AudiobookChunk[];
+  chapters: Chapter[];
 }
 
 // Reconstructs a page's visual lines from pdfjs's flat stream of
@@ -69,7 +70,7 @@ export async function extractBookFromPdf(file: File): Promise<ExtractedBook> {
     pages.push(await extractPageLines(await doc.getPage(i)));
   }
 
-  const { title, chunks } = processPagesIntoBook(pages, info.Title, file.name);
+  const { title, chunks, chapters } = processPagesIntoBook(pages, info.Title, file.name);
 
-  return { title, author: info.Author?.trim() || undefined, chunks };
+  return { title, author: info.Author?.trim() || undefined, chunks, chapters };
 }
