@@ -1,0 +1,154 @@
+# issues — audiobookifier (a orb)
+
+Tracked design questions and future directions for the audiobook module, in
+the same spirit as `docs/nutrition/issues.md` and `docs/canvas/issues.md`:
+things deliberately scoped out of the v1 architecture, recorded here so
+they don't just live in chat history and get lost.
+
+---
+
+### Why this isn't `pdf-narrator` or `ebook2audiobook`
+
+Both repos the feature was explicitly modeled on
+(`mateogon/pdf-narrator`, `DrewThomasson/ebook2audiobook`) are Python
+pipelines around heavy local/GPU TTS models (Kokoro-82M, XTTS, Tortoise,
+Bark, ...). This app is zero-backend and static-hosted
+(`docs/nutrition/issues.md` and the rest of the codebase both assume
+this) — there is nowhere for a Python process to run. v1 instead uses the
+browser's own `window.speechSynthesis` (Web Speech API), already
+precedented in this codebase by `src/betterd/speech.ts`. That trade gives
+up voice cloning, multi-engine choice, and real audio-file export, in
+exchange for something that actually runs, for free, on the user's own
+phone, with zero infrastructure. The ideas worth keeping from both repos
+(chunked narration, per-book resume, review-before-you-commit UX) are
+noted below where they were or weren't carried over.
+
+### ISSUE-1 — the syllable-preserving speed algorithm (the actual next step)
+**Status:** deliberately deferred, explicitly named as "do this later" by
+the person who requested the feature
+**Area:** `src/audiobook/tts.ts` (`ChunkPlayer.setRate`)
+
+`SpeechSynthesisUtterance.rate` is a naive, uniform speedup — it raises
+rate without touching pitch, but doesn't change where pauses/silence sit,
+so very high rates (especially 3x) degrade intelligibility well before
+they'd need to. The stated future direction is an algorithm that instead
+cuts silence/inter-word gaps to gain speed, keeping syllable duration (and
+therefore intelligibility) roughly constant even at high rates. That
+needs actual audio-buffer-level processing (Web Audio API, or a
+WASM time-stretching library), which only makes sense once there's a real
+audio buffer to process — i.e. once narration is rendered to audio rather
+than only ever spoken live via `speechSynthesis`. This is the single
+biggest reason v1 deliberately stays simple: building the fancy algorithm
+before the live-speech architecture even existed would have been
+building on sand.
+
+### ISSUE-2 — PDF text-extraction quality is a pile of heuristics, not a real parser
+**Status:** shipped, with known, accepted failure modes
+**Area:** `src/audiobook/textExtract.ts`
+
+Both reference repos lean on heuristics for PDF specifically (the
+ebook2audiobook README is explicit that automatic chapter detection is an
+EPUB/MOBI-only feature; PDF gets no special treatment). This module's
+heuristics, and their known failure modes, found by actually running the
+user's own attached PDF (*What Is Entropy?*, John C. Baez) through it:
+
+- **Running header/footer stripping** (a line repeated as the first/last
+  line of >40% of pages is dropped) correctly cleans up page furniture,
+  but would also strip a book's title off its own cover page if the title
+  is also used as a running header everywhere else — fixed by exempting
+  page 1 specifically from stripping, but a book whose header *isn't* set
+  until later pages could still lose a legitimate repeated line on a
+  later title/section page. Not handled.
+- **Title/author guessing** tries PDF metadata first (rejected if it
+  looks like a URL — this PDF's embedded `Title` field was literally a
+  URL), then the first page's first line, then the filename. On this
+  exact PDF, the real title ("What Is Entropy?") is set in a
+  distressed/decorative font treatment that doesn't extract as clean
+  text, so the guess fell through to the next clean line, "John C.
+  Baez" (the author), presented as the title. **Fixed generally, not
+  just patched for this case:** the title is a tap-to-rename field in the
+  reader (`ReaderPage.tsx`), reusing the existing `.sheet-title-input`
+  pattern — a wrong guess is always a one-tap fix, which is a better
+  general answer than chasing more fragile title heuristics.
+- **Sentence splitting** runs per-page specifically so a short,
+  unpunctuated front-matter line (a dedication, a byline) doesn't bleed
+  into the next page's unrelated opening sentence. It does NOT prevent
+  the later *merge* step (short adjacent sentences are joined up to
+  ~220 characters for narration pacing) from re-joining a short
+  front-matter line with whatever sentence follows it — seen in practice:
+  the dedication, the word "Foreword", and the foreword's first sentence
+  all land in chunk 1. Accepted for v1: it's a few seconds of odd pacing
+  in the first few chunks of front matter, not a body-text quality
+  problem, and chasing page-boundary-aware merging is real added
+  complexity for a one-time, non-representative cost.
+- **Math/symbol-heavy PDFs can extract garbled or missing characters** —
+  a PDF font with no proper ToUnicode mapping (common for academic
+  math/symbol fonts) has no general fix short of a font-specific glyph
+  table. Unprintable/private-use-area characters are stripped so
+  narration text stays clean rather than speaking replacement-character
+  garbage, but the underlying math content itself may simply be absent
+  or wrong in the narration. True of *What Is Entropy?* specifically,
+  which is dense with equations.
+- No chapter/section detection or review-before-you-commit step exists
+  (both repos' README-documented UX, deliberately not carried over for
+  v1 — see ISSUE-3).
+
+None of the above should be "fixed" by piling on more heuristics against
+this one PDF; they're recorded so the next real failure report can be
+checked against this list first.
+
+### ISSUE-3 — chapter detection and a review-before-convert step
+**Status:** deferred, not built
+**Area:** would live in `src/audiobook/textExtract.ts` / a new pre-import
+review page
+
+Both reference repos treat this as central UX: ebook2audiobook gets
+"automatic chapter detection" from EPUB/MOBI structure; pdf-narrator adds
+a check-text step where each detected chapter can be toggled/edited
+*before* any narration is generated, specifically so you catch a bad
+chapter-boundary guess, a scanned cover page, or an OCR artifact before
+committing. v1 has no chapter concept at all (just a flat chunk index)
+and no review step — extraction runs straight through to a ready-to-play
+book. Worth building once there's a concrete case for it (e.g. wanting to
+jump to "chapter 4" instead of scrubbing through a flat chunk list of a
+500-page book) — not speculatively.
+
+### ISSUE-4 — no voice selection
+**Status:** deferred, plumbing exists
+**Area:** `src/audiobook/types.ts` (`Audiobook.voiceURI`), `tts.ts`
+
+`Audiobook.voiceURI` exists in the data model but nothing sets or reads
+it yet — every book plays through the browser's default
+`speechSynthesis` voice. Enumerating `speechSynthesis.getVoices()` is
+asynchronous and quietly empty until the browser's `voiceschanged` event
+fires once, which adds real complexity for a feature nobody has asked to
+use yet. Build a voice picker when there's a reason to want one.
+
+### ISSUE-5 — iOS Safari `speechSynthesis` reliability is unverified in real use
+**Status:** open, needs real-device confirmation
+**Area:** `src/audiobook/tts.ts`
+
+This was built and verified with Playwright/Chromium, which has its own
+quirks around `speechSynthesis` (headless environments often have no real
+TTS backend at all, so utterance `onstart`/`onend` timing can't be fully
+trusted as a stand-in for real-device behavior). iOS Safari's
+implementation has its own long-documented quirks: utterances can stop
+when the tab backgrounds or the screen locks, and playback generally
+needs to start from a real user gesture. `ChunkPlayer.play()` is always
+called from a button tap, which satisfies the gesture requirement, but
+whether playback survives the phone's screen locking (the realistic way
+someone "listens to an audiobook") is unverified — this needs checking on
+the user's actual phone, not assumed from the architecture alone.
+
+### What's deliberately NOT a limitation, just how it works
+- **Pause restarts the current chunk from its beginning**, rather than
+  resuming mid-sentence — a deliberate choice over fighting
+  `speechSynthesis.pause()`/`resume()`'s well-documented cross-browser
+  bugs (see `tts.ts`'s own comment). Chunks are short (roughly one
+  sentence), so this is a small, predictable cost, not a workaround for a
+  deeper problem.
+- **Adding a book only happens from the device it's added on** — PDF
+  extraction is entirely client-side (by design, for zero-backend), so
+  there's no way for this session, or any other device, to add a book to
+  someone else's browser storage remotely. The person adds a PDF from
+  their own phone, in their own copy of the app.

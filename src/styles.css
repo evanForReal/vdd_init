@@ -1139,6 +1139,18 @@ body.sheet-open .app-main {
   );
 }
 
+.orb-ab,
+.orb-ab:hover,
+.orb-ab:active,
+.orb-ab:focus,
+.orb-ab:focus-visible {
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(150, 125, 165, 0.4),
+    rgba(150, 125, 165, 0.1) 70%
+  );
+}
+
 .orb-label {
   font-family: var(--serif);
   font-size: 22px;
@@ -3737,4 +3749,151 @@ body.sheet-open .app-main {
 .artwork-panel--raw .artwork-panel-credit,
 .artwork-panel--raw .artwork-panel-scrim {
   display: none;
+}
+
+/* ---------- audiobook ---------- */
+
+.audiobook-inline-icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.audiobook-empty-icon {
+  width: 40px;
+  height: 40px;
+  color: var(--text-faint);
+  margin-bottom: 12px;
+}
+
+.audiobook-import-error {
+  color: var(--red);
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+.audiobook-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(155deg, var(--surface-2), var(--surface));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 4px 6px 4px 16px;
+  box-shadow: var(--shadow-lift);
+}
+
+.audiobook-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  background: none;
+  border: none;
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.audiobook-card-title {
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.audiobook-card-meta {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  letter-spacing: 0.02em;
+}
+
+.audiobook-done-toggle.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.audiobook-reader-header {
+  padding-top: 44px;
+}
+
+/* Resets only button chrome, not typography -- `.today-date` (applied
+   alongside this class) sets the actual font-family/size/weight, and must
+   win over any button default; a `font` shorthand here would reset those
+   too and silently override it since this rule comes later in the file. */
+.audiobook-title-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+
+.audiobook-progress-track {
+  height: 8px;
+  background: var(--surface);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.audiobook-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  border-radius: 6px;
+  transition: width 0.3s ease;
+}
+
+.audiobook-progress-label {
+  font-size: 12.5px;
+  color: var(--text-dim);
+  margin: 8px 0 0;
+  letter-spacing: 0.04em;
+}
+
+.audiobook-caption {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--text);
+  margin: 24px 0;
+  min-height: 3.2em;
+}
+
+.audiobook-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin: 24px 0;
+}
+
+.audiobook-transport .icon-btn {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+
+.audiobook-play-btn {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+
+.audiobook-play-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.audiobook-rate-toggle {
+  justify-content: center;
 }

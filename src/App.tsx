@@ -5,9 +5,10 @@ import { NutritionApp } from "./nutrition/NutritionApp";
 import { TdApp } from "./td/TdApp";
 import { BetterDApp } from "./betterd/BetterDApp";
 import { BlogApp } from "./blog/BlogApp";
+import { AudiobookApp } from "./audiobook/AudiobookApp";
 import { BookmarksProvider } from "./context/BookmarksContext";
 
-type Mode = "home" | "workout" | "nutrition" | "td" | "betterd" | "blog";
+type Mode = "home" | "workout" | "nutrition" | "td" | "betterd" | "blog" | "audiobook";
 
 export default function App() {
   const [mode, setMode] = useState<Mode>("home");
@@ -24,6 +25,8 @@ export default function App() {
         <BetterDApp onBack={() => setMode("home")} />
       ) : mode === "blog" ? (
         <BlogApp onBack={() => setMode("home")} />
+      ) : mode === "audiobook" ? (
+        <AudiobookApp onBack={() => setMode("home")} />
       ) : (
         <Home
           onEnterWorkout={() => setMode("workout")}
@@ -31,6 +34,7 @@ export default function App() {
           onEnterTd={() => setMode("td")}
           onEnterBetterD={() => setMode("betterd")}
           onEnterBlog={() => setMode("blog")}
+          onEnterAudiobook={() => setMode("audiobook")}
         />
       )}
     </BookmarksProvider>
