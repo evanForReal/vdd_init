@@ -826,6 +826,15 @@ body.sheet-open .app-main {
   border-color: var(--accent);
 }
 
+/* Hero backdrops carry their own top-right control (the home menu, a page's
+   back button) -- move the bookmark pill to the opposite corner so the two
+   never overlap. */
+.artwork-panel--hero .artwork-bookmark {
+  left: 10px;
+  right: auto;
+}
+
+
 /* ---------- Home ---------- */
 
 .home-shell {
@@ -860,6 +869,7 @@ body.sheet-open .app-main {
     rgba(21, 18, 15, 0.35) 40%,
     rgba(21, 18, 15, 0.85) 100%
   );
+  pointer-events: none; /* purely decorative -- never swallow clicks meant for the backdrop under it */
 }
 
 .home-content {
@@ -871,6 +881,15 @@ body.sheet-open .app-main {
   justify-content: flex-start;
   gap: 40px;
   padding: max(64px, env(safe-area-inset-top) + 44px) 24px 24px 40px;
+  /* This box spans the full screen (so the title + orb grid can sit
+     wherever padding/flex puts them) but has no background of its own --
+     without this, it silently intercepts clicks over the backdrop
+     underneath across its *entire* box, not just over the title/orbs
+     actually drawn in it (caught by Playwright: the home screen's artwork
+     bookmark button was unclickable everywhere it wasn't directly behind
+     an orb). Re-enabled on the orb buttons themselves (see .orb below).
+     */
+  pointer-events: none;
 }
 
 .home-title {
@@ -1075,6 +1094,7 @@ body.sheet-open .app-main {
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   outline: none;
+  pointer-events: auto; /* .home-content (an ancestor) turns this off by default */
 }
 
 /* Explicitly pin every interaction state to the same background as the

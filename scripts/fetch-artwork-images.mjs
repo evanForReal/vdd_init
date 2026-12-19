@@ -83,7 +83,13 @@ for (const artwork of ARTWORKS) {
     continue;
   }
 
-  const url = commonsImageUrl(artwork, 1600);
+  // 1600 looked fine for a 260px-tall panel card, but the home screen's
+  // hero variant covers the ENTIRE screen (object-fit: cover) at full
+  // device pixel ratio -- reported directly as "blurry and low res" on a
+  // real phone. Commons' Special:FilePath caps a thumbnail at the source
+  // image's own resolution, so asking for more than needed here just gets
+  // whatever the original actually has, never an invented upscale.
+  const url = commonsImageUrl(artwork, 3000);
   try {
     const res = await fetchWithRetry(url);
     const contentType = res.headers.get("content-type")?.split(";")[0] ?? "";

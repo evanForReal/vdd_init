@@ -154,21 +154,43 @@ but nothing sets or reads it; a manual per-book voice picker is still
 unbuilt, worth adding if the automatic pick is ever wrong for a real
 voice set.
 
-### ISSUE-5 — iOS Safari `speechSynthesis` reliability is unverified in real use
-**Status:** open, needs real-device confirmation
+### ISSUE-5 — iOS Safari `speechSynthesis` reliability: one real bug found and fixed, one still open
+**Status:** the silent-playback bug is fixed; screen-lock survival is still
+unverified
 **Area:** `src/audiobook/tts.ts`
 
-This was built and verified with Playwright/Chromium, which has its own
-quirks around `speechSynthesis` (headless environments often have no real
-TTS backend at all, so utterance `onstart`/`onend` timing can't be fully
-trusted as a stand-in for real-device behavior). iOS Safari's
-implementation has its own long-documented quirks: utterances can stop
-when the tab backgrounds or the screen locks, and playback generally
-needs to start from a real user gesture. `ChunkPlayer.play()` is always
-called from a button tap, which satisfies the gesture requirement, but
-whether playback survives the phone's screen locking (the realistic way
-someone "listens to an audiobook") is unverified — this needs checking on
-the user's actual phone, not assumed from the architecture alone.
+This was originally built and verified only with Playwright/Chromium,
+which has its own quirks around `speechSynthesis` (headless environments
+often have no real TTS backend at all, so utterance `onstart`/`onend`
+timing can't be fully trusted as a stand-in for real-device behavior) —
+flagged here as genuinely unverified on iOS. It then actually got tested
+on a real iPhone, via a screen recording sent directly: visually, playback
+looked completely normal (play button toggled to pause, the caption
+advanced through several chunks, the percent ticked forward), but the
+recording's own audio track was almost perfectly silent (2 kbps AAC — far
+below even normal background noise) for its entire ~19 seconds. That's the
+signature of a real, long-documented WebKit bug: calling
+`speechSynthesis.speak()` for more than one utterance before the current
+one's `onend` fires makes every utterance after the first play back
+silently, even though its lifecycle events still fire right on schedule.
+The previous version of this player did exactly that on purpose (a
+`LOOKAHEAD = 4` pre-queue, written for gapless playback on desktop
+Chromium) — which is exactly what broke audio on the one platform this
+whole feature is actually for. Fixed by reverting to strict sequential
+playback: `speakOne(i)` only ever calls `speak()` for chunk `i`, and
+queues chunk `i + 1` from that utterance's own `onend`, never before. The
+JS round-trip that adds between chunks is a few milliseconds — not an
+audible gap — and it's the only pattern that's actually reliably audible
+on iOS.
+
+Still unverified: iOS Safari's other long-documented quirk, that
+utterances can stop when the tab backgrounds or the screen locks.
+`ChunkPlayer.play()` is always called from a button tap (satisfying the
+user-gesture requirement every browser's autoplay policy needs), but
+whether playback survives the phone's screen actually locking — the
+realistic way someone "listens to an audiobook" hands-free — is still
+unconfirmed and needs checking on the user's actual phone, not assumed
+from the architecture alone.
 
 ### ISSUE-6 — the repo-stored seed library, and its one-way boundary
 **Status:** built
