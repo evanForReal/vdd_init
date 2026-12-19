@@ -98,31 +98,61 @@ this one PDF; they're recorded so the next real failure report can be
 checked against this list first.
 
 ### ISSUE-3 — chapter detection and a review-before-convert step
-**Status:** deferred, not built
-**Area:** would live in `src/audiobook/textExtract.ts` / a new pre-import
-review page
+**Status:** chapter detection built; review-before-convert step still
+deferred
+**Area:** `src/audiobook/textProcessing.ts` (`extractTocTitles`,
+`locateChapterStarts`), `scripts/extract-audiobook.mjs`,
+`src/audiobook/components/ChaptersSheet.tsx`
 
-Both reference repos treat this as central UX: ebook2audiobook gets
-"automatic chapter detection" from EPUB/MOBI structure; pdf-narrator adds
-a check-text step where each detected chapter can be toggled/edited
-*before* any narration is generated, specifically so you catch a bad
-chapter-boundary guess, a scanned cover page, or an OCR artifact before
-committing. v1 has no chapter concept at all (just a flat chunk index)
-and no review step — extraction runs straight through to a ready-to-play
-book. Worth building once there's a concrete case for it (e.g. wanting to
-jump to "chapter 4" instead of scrubbing through a flat chunk list of a
-500-page book) — not speculatively.
+Built in response to direct negative feedback ("it should be one flawless
+listening experience, possibly with 'chapters' denoting where i am from
+the menu"). PDFs have no structural table of contents the way EPUB/MOBI
+do, so this harvests chapter titles from the book's own printed TOC page
+(regex-matching dot-leader rows like `"Title . . . . 12"`), then searches
+forward through the body for each title's real heading occurrence as a
+page's own first line, and maps that page to a chunk index through the
+chunking pipeline. Two real bugs were found and fixed while building this:
 
-### ISSUE-4 — no voice selection
-**Status:** deferred, plumbing exists
-**Area:** `src/audiobook/types.ts` (`Audiobook.voiceURI`), `tts.ts`
+- `pdftotext`'s default (non-`-layout`) mode splits a TOC row's
+  dot-leader-aligned page number onto its own output line, so the
+  single-line TOC regex never matched at all — fixed by shelling out to
+  `pdftotext -layout` instead.
+- Even with `-layout`, the dot leaders themselves are *spaced*
+  (`". . . . ."`), not consecutive (`"...."`) — the original regex
+  (`\.{3,}`) required 3+ consecutive dots and never matched real PDF
+  output. Fixed to `(?:\.\s*){3,}` (a dot, optional whitespace, 3+ times).
 
-`Audiobook.voiceURI` exists in the data model but nothing sets or reads
-it yet — every book plays through the browser's default
-`speechSynthesis` voice. Enumerating `speechSynthesis.getVoices()` is
-asynchronous and quietly empty until the browser's `voiceschanged` event
-fires once, which adds real complexity for a feature nobody has asked to
-use yet. Build a voice picker when there's a reason to want one.
+On the seeded book (*What Is Entropy?*), this resolves 81 of 89 harvested
+TOC titles to real chunk positions, surfaced via a "chapters" button in
+the reader opening a `ChaptersSheet` (reuses the existing bottom-sheet
+component) to jump straight to any chapter. The review-before-convert
+step (toggle/edit a detected chapter before committing, as pdf-narrator's
+README describes) is still not built — worth adding once a real bad
+chapter-boundary guess actually shows up, not speculatively.
+
+### ISSUE-4 — no voice selection UI
+**Status:** automatic English-voice scoring built; manual picker still
+deferred
+**Area:** `src/audiobook/types.ts` (`Audiobook.voiceURI`, unused),
+`src/audiobook/tts.ts` (`pickEnglishVoice`, `scoreVoice`)
+
+Originally this chunk player never set `SpeechSynthesisUtterance.lang` at
+all, so the browser picked whatever voice it felt like with no language
+hint — in practice, an English book got read in a Spanish voice, reported
+directly by the user. Fixed two ways: `utter.lang = "en-US"` is now set
+unconditionally on every utterance (the actual bug fix — this alone
+guarantees an English-language voice is selected), and a `pickEnglishVoice()`
+scorer picks the best-available English voice (`en-US` preferred,
+`localService` preferred for low latency, name hints like
+"enhanced"/"natural" nudged up) to replace whatever default voice the
+browser would otherwise have used. Voice selection runs asynchronously
+(`speechSynthesis.getVoices()` is empty until a `voiceschanged` event
+fires) but is explicitly decoupled from playback start — `play()` never
+awaits it — so the ~up-to-1s voice enumeration latency never delays
+hands-free playback. `Audiobook.voiceURI` still exists in the data model
+but nothing sets or reads it; a manual per-book voice picker is still
+unbuilt, worth adding if the automatic pick is ever wrong for a real
+voice set.
 
 ### ISSUE-5 — iOS Safari `speechSynthesis` reliability is unverified in real use
 **Status:** open, needs real-device confirmation
@@ -198,6 +228,40 @@ pointed at the author's UCR faculty page -- it's his own freely-shared
 booklet. That same judgment call has to be made by hand for every future
 book before running the script on it; a purchased novel or a textbook
 under normal copyright should not go through this path.
+
+### ISSUE-7 — v1 chunking produced a 1,127-chunk "slideshow," not a listening experience
+**Status:** fixed
+**Area:** `src/audiobook/textProcessing.ts` (`TARGET_CHUNK_CHARS`,
+`MAX_CHUNK_CHARS`), `src/audiobook/tts.ts` (`ChunkPlayer`),
+`src/audiobook/pages/ReaderPage.tsx`
+
+Direct negative feedback: "that was poorly done. you chunked it into 1000
+stanzas that i must click through individually. horrible. it should be
+one flawless listening experience... there should be completely hands
+free listening while playing." Two compounding causes, both fixed:
+
+- **Chunks were sentence-sized** (220/420-char targets), producing 1,127
+  chunks for one 129-page book, displayed with a literal "chunk X of
+  1127" counter — this read as a slideshow to click through even though
+  auto-advance technically existed. Fixed by raising the chunk-size
+  targets to 1400/2600 chars (paragraph-sized), cutting the same book to
+  146 chunks, and removing the raw chunk-count display from the reader
+  entirely in favor of a chapter-name + percent-complete label.
+- **Continuous multi-chunk auto-advance had never actually been verified
+  end-to-end** — prior testing only checked manual skip/speed/status
+  controls, never pressed play and confirmed unattended playback advanced
+  through several chunks in sequence. `ChunkPlayer` was rewritten to
+  pre-queue `LOOKAHEAD = 4` utterances via back-to-back
+  `speechSynthesis.speak()` calls (refilling the lookahead window from
+  each utterance's own `onstart`), rather than chaining one utterance at
+  a time off `onend` — this is what makes playback actually gapless, not
+  just nominally auto-advancing. Verified via corrected Playwright
+  instrumentation (the first instrumented test had its own bug: a fake
+  `speechSynthesis.speak`/`cancel` override that didn't honor
+  cancellation, making a React-effect-recreated player's stale queued
+  utterances interleave with the new player's and look jumbled — fixing
+  the test harness confirmed utterances queue in exact sequential order
+  with no gaps or reordering).
 
 ### What's deliberately NOT a limitation, just how it works
 - **Pause restarts the current chunk from its beginning**, rather than

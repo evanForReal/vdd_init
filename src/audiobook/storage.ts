@@ -1,4 +1,4 @@
-import type { Audiobook, AudiobookChunk, AudiobookLibraryState } from "./types";
+import type { Audiobook, AudiobookChunk, AudiobookLibraryState, Chapter } from "./types";
 
 const STORAGE_KEY = "lift-log-audiobooks-v1";
 
@@ -75,7 +75,13 @@ export async function deleteChunks(bookId: string): Promise<void> {
   });
 }
 
-export function emptyBookMeta(id: string, title: string, author: string | undefined, totalChunks: number): Audiobook {
+export function emptyBookMeta(
+  id: string,
+  title: string,
+  author: string | undefined,
+  totalChunks: number,
+  chapters: Chapter[] = []
+): Audiobook {
   return {
     id,
     title,
@@ -85,5 +91,6 @@ export function emptyBookMeta(id: string, title: string, author: string | undefi
     totalChunks,
     currentChunkIndex: 0,
     rate: 1,
+    chapters,
   };
 }
