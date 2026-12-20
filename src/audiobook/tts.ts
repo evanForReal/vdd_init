@@ -8,83 +8,76 @@
 // particular has long-standing bugs getting stuck paused). Resuming
 // re-speaks the current chunk from its start, a small, predictable cost.
 //
-// Deliberately NOT a lookahead queue: an earlier version called speak()
-// for several chunks ahead of time (to avoid any JS round-trip between
-// utterances), which triggered a real, confirmed-on-device iOS Safari bug
-// -- queuing more than one utterance before the current one finishes makes
-// every utterance after the first play silently (the utterance lifecycle
-// events still fire on schedule, so the UI shows playback advancing
-// normally, but no audio actually comes out). Verified via a real iPhone
-// screen recording: audio track present but digitally silent throughout
-// while the reader's caption and progress visibly advanced through
-// several chunks. The only reliably audible pattern on iOS is strictly
-// sequential: speak(), wait for that utterance's own onend, only then
-// speak() the next one. The JS round-trip that adds is a few
-// milliseconds, not an audible gap.
+// Not a lookahead queue: an earlier version called speak() for several
+// chunks ahead of time, which is a real, confirmed-on-device iOS Safari
+// hazard (queuing more than one utterance before the current one finishes
+// can make every utterance after the first play silently). Strictly
+// sequential -- speak(), wait for that utterance's own onend, only then
+// speak() the next one -- is the only pattern verified reliable on iOS.
+//
+// SpeechSynthesisUtterance's text length itself is a second, independent
+// iOS Safari hazard -- see types.ts's own long-standing comment on why
+// chunking exists at all ("known truncation/reliability bugs on very long
+// strings"). The paragraph-sized chunks this reader displays (searched for
+// specifically to stop showing a raw "chunk X of 1000" counter) can run
+// well past what's safe to hand to a single utterance on a real device --
+// confirmed directly from a real iPhone recording where play/pause kept
+// toggling correctly but speech never audibly started and the displayed
+// position only ever moved via manual skip taps, never on its own. Each
+// *displayed* chunk is therefore spoken as however many short
+// SpeechSynthesisUtterances its text splits into (see splitForSpeech) --
+// invisible to the UI, which still only ever sees one chunk start and end.
 export interface PlayerCallbacks {
   onChunkStart?: (index: number) => void;
   onFinished?: () => void;
-  onError?: () => void;
+  /** `error` is the raw SpeechSynthesisErrorEvent.error code (e.g.
+   *  "synthesis-failed", "language-unavailable") so a caller can actually
+   *  show what went wrong instead of just reverting to a paused-looking
+   *  state with no explanation. */
+  onError?: (error: string) => void;
 }
 
 export function speechSynthesisSupported(): boolean {
   return "speechSynthesis" in window;
 }
 
-// getVoices() is synchronously empty until the browser has actually loaded
-// its voice list, which fires the 'voiceschanged' event once -- a direct
-// call right after the page loads (exactly when a reader is most likely to
-// hit "play" first) can easily race that and come back empty.
-function getVoicesAsync(): Promise<SpeechSynthesisVoice[]> {
-  const existing = window.speechSynthesis.getVoices();
-  if (existing.length > 0) return Promise.resolve(existing);
-  return new Promise((resolve) => {
-    const onChange = () => {
-      window.speechSynthesis.removeEventListener("voiceschanged", onChange);
-      resolve(window.speechSynthesis.getVoices());
-    };
-    window.speechSynthesis.addEventListener("voiceschanged", onChange);
-    // Some browsers never fire the event if there's only ever been one
-    // (synchronously available) voice list revision -- don't hang forever.
-    setTimeout(() => {
-      window.speechSynthesis.removeEventListener("voiceschanged", onChange);
-      resolve(window.speechSynthesis.getVoices());
-    }, 1000);
-  });
-}
+// Keeps each individual utterance short regardless of how large a
+// *displayed* chunk is. Splits on sentence boundaries first (so a sentence
+// is never cut mid-word if avoidable), then hard-wraps anything still over
+// the limit (a chunk with no punctuation at all, e.g. a run-on heading).
+const MAX_UTTERANCE_CHARS = 300;
 
-// Scores candidate voices so the player can pick a sensible one without
-// knowing what's actually installed on a given device: must be English
-// (narration text here is always English -- see AudiobookChunk's doc
-// comment on why there's no per-book language yet), strongly prefer a
-// local/on-device voice over a network one (a network voice adds real
-// per-utterance startup latency, which shows up as an audible pause
-// between every chunk since playback is strictly sequential -- see
-// ChunkPlayer's own comment on why it isn't a lookahead queue), mildly
-// prefer a name that advertises itself as higher quality.
-function scoreVoice(voice: SpeechSynthesisVoice): number {
-  if (!voice.lang?.toLowerCase().startsWith("en")) return -1;
-  let score = 0;
-  if (voice.lang.toLowerCase() === "en-us") score += 10;
-  if (voice.localService) score += 20;
-  if (/enhanced|premium|neural|natural/i.test(voice.name)) score += 5;
-  if (voice.default) score += 1;
-  return score;
-}
-
-async function pickEnglishVoice(): Promise<SpeechSynthesisVoice | undefined> {
-  const voices = await getVoicesAsync();
-  const candidates = voices.map((v) => ({ v, score: scoreVoice(v) })).filter((c) => c.score >= 0);
-  if (candidates.length === 0) return undefined;
-  candidates.sort((a, b) => b.score - a.score);
-  return candidates[0].v;
+function splitForSpeech(text: string): string[] {
+  const sentences = text.match(/[^.!?]+[.!?]*\s*|[^.!?]+$/g) ?? [text];
+  const pieces: string[] = [];
+  let current = "";
+  for (const sentence of sentences) {
+    if (current && (current + sentence).length > MAX_UTTERANCE_CHARS) {
+      pieces.push(current.trim());
+      current = "";
+    }
+    if (sentence.length > MAX_UTTERANCE_CHARS) {
+      if (current) {
+        pieces.push(current.trim());
+        current = "";
+      }
+      for (let i = 0; i < sentence.length; i += MAX_UTTERANCE_CHARS) {
+        pieces.push(sentence.slice(i, i + MAX_UTTERANCE_CHARS).trim());
+      }
+    } else {
+      current += sentence;
+    }
+  }
+  if (current.trim()) pieces.push(current.trim());
+  return pieces.filter((p) => p.length > 0);
 }
 
 export class ChunkPlayer {
   private chunks: string[];
   private index: number;
+  private pieces: string[] = [];
+  private pieceIndex = 0;
   private rate: number;
-  private voice: SpeechSynthesisVoice | undefined;
   private callbacks: PlayerCallbacks;
   private playing = false;
 
@@ -93,36 +86,40 @@ export class ChunkPlayer {
     this.index = Math.min(Math.max(startIndex, 0), Math.max(chunks.length - 1, 0));
     this.rate = rate;
     this.callbacks = callbacks;
-    // Fire-and-forget: `lang` alone (set unconditionally in speakOne, no
-    // lookup needed) is what actually fixes narration being read in the
-    // wrong voice/accent, so playback must never block on this resolving --
-    // voice list enumeration can take up to ~1s (see getVoicesAsync). Any
-    // utterance already queued before this resolves just plays with the
-    // browser's own default English voice; everything queued after it
-    // picks up the preferred one automatically (speakOne reads
-    // `this.voice` fresh each call).
-    pickEnglishVoice().then((v) => {
-      this.voice = v;
-    });
   }
 
-  private speakOne(i: number): void {
-    const utter = new SpeechSynthesisUtterance(this.chunks[i]);
+  private speakPiece(): void {
+    const utter = new SpeechSynthesisUtterance(this.pieces[this.pieceIndex]);
+    // `lang` alone is what fixes narration being read in the wrong
+    // voice/accent -- no explicit `.voice` assignment. An earlier version
+    // picked a specific SpeechSynthesisVoice (preferring ones with
+    // "enhanced"/"premium" in the name), which is itself a known iOS
+    // hazard: a voice `getVoices()` lists as available isn't necessarily
+    // actually downloaded on-device, and assigning one that isn't can make
+    // speak() fail with no audible result. Leaving `.voice` unset lets the
+    // browser pick its own installed default for the language, which is
+    // never in that broken state.
     utter.lang = "en-US";
-    if (this.voice) utter.voice = this.voice;
     utter.rate = this.rate;
+    const chunkAtStart = this.index;
+    const isFirstPiece = this.pieceIndex === 0;
     utter.onstart = () => {
       if (!this.playing) return;
-      this.index = i;
-      this.callbacks.onChunkStart?.(i);
+      if (isFirstPiece) this.callbacks.onChunkStart?.(chunkAtStart);
     };
     utter.onend = () => {
       if (!this.playing) return;
-      if (i === this.chunks.length - 1) {
+      if (this.pieceIndex < this.pieces.length - 1) {
+        this.pieceIndex++;
+        this.speakPiece();
+      } else if (this.index === this.chunks.length - 1) {
         this.playing = false;
         this.callbacks.onFinished?.();
       } else {
-        this.speakOne(i + 1);
+        this.index++;
+        this.pieces = splitForSpeech(this.chunks[this.index]);
+        this.pieceIndex = 0;
+        this.speakPiece();
       }
     };
     utter.onerror = (e) => {
@@ -130,7 +127,7 @@ export class ChunkPlayer {
       // pause/seek/stop) -- not a real failure, so don't report it as one.
       if (e.error === "interrupted" || e.error === "canceled") return;
       this.playing = false;
-      this.callbacks.onError?.();
+      this.callbacks.onError?.(e.error);
     };
     window.speechSynthesis.speak(utter);
   }
@@ -139,7 +136,9 @@ export class ChunkPlayer {
     if (this.playing || this.index >= this.chunks.length) return;
     this.playing = true;
     window.speechSynthesis.cancel();
-    this.speakOne(this.index);
+    this.pieces = splitForSpeech(this.chunks[this.index]);
+    this.pieceIndex = 0;
+    this.speakPiece();
   }
 
   pause(): void {

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Audiobook, AudiobookChunk, AudiobookLibraryState, AudiobookStatus, Chapter, PlaybackRate } from "../types";
 import { deleteChunks, emptyBookMeta, loadChunks, loadLibraryState, saveChunks, saveLibraryState } from "../storage";
 import { extractBookFromPdf } from "../textExtract";
@@ -96,58 +96,78 @@ export function AudiobookProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function addBookFromFile(file: File): Promise<Audiobook> {
+  // Every mutator below uses setState's updater-function form (never closes
+  // over `state` directly), so each is stable for the component's whole
+  // lifetime via useCallback([]). This matters well beyond the usual
+  // re-render-avoidance reason: ReaderPage's chunk-loading effect depends on
+  // `getChunks`'s identity, and setCurrentChunkIndex fires on *every* chunk
+  // transition during playback. Without a stable reference here, each chunk
+  // boundary would hand ReaderPage a "new" getChunks, which re-fetches
+  // chunks into a new array reference, which tears down and recreates the
+  // ChunkPlayer -- canceling whatever utterance was in flight. Confirmed
+  // directly: this was silently killing playback after the very first
+  // chunk, every time, independent of any iOS-specific quirk.
+  const addBookFromFile = useCallback(async (file: File): Promise<Audiobook> => {
     const extracted = await extractBookFromPdf(file);
     const id = uid();
     await saveChunks(id, extracted.chunks);
     const book = emptyBookMeta(id, extracted.title, extracted.author, extracted.chunks.length, extracted.chapters);
     setState((s) => ({ ...s, books: [...s.books, book] }));
     return book;
-  }
+  }, []);
 
-  async function removeBook(id: string): Promise<void> {
+  const removeBook = useCallback(async (id: string): Promise<void> => {
     await deleteChunks(id);
     setState((s) => ({ ...s, books: s.books.filter((b) => b.id !== id) }));
-  }
+  }, []);
 
-  function updateBook(id: string, patch: Partial<Audiobook>) {
+  const updateBook = useCallback((id: string, patch: Partial<Audiobook>) => {
     setState((s) => ({
       ...s,
       books: s.books.map((b) => (b.id === id ? { ...b, ...patch } : b)),
     }));
-  }
+  }, []);
 
-  function setStatus(id: string, status: AudiobookStatus) {
-    updateBook(id, { status });
-  }
+  const setStatus = useCallback(
+    (id: string, status: AudiobookStatus) => updateBook(id, { status }),
+    [updateBook]
+  );
 
-  function setCurrentChunkIndex(id: string, index: number) {
-    updateBook(id, { currentChunkIndex: index });
-  }
+  const setCurrentChunkIndex = useCallback(
+    (id: string, index: number) => updateBook(id, { currentChunkIndex: index }),
+    [updateBook]
+  );
 
-  function setRate(id: string, rate: PlaybackRate) {
-    updateBook(id, { rate });
-  }
+  const setRate = useCallback(
+    (id: string, rate: PlaybackRate) => updateBook(id, { rate }),
+    [updateBook]
+  );
 
-  function renameBook(id: string, title: string) {
-    const trimmed = title.trim();
-    if (trimmed) updateBook(id, { title: trimmed });
-  }
+  const renameBook = useCallback(
+    (id: string, title: string) => {
+      const trimmed = title.trim();
+      if (trimmed) updateBook(id, { title: trimmed });
+    },
+    [updateBook]
+  );
 
-  function getChunks(id: string): Promise<AudiobookChunk[] | undefined> {
+  const getChunks = useCallback((id: string): Promise<AudiobookChunk[] | undefined> => {
     return loadChunks(id);
-  }
+  }, []);
 
-  const value: AudiobookContextValue = {
-    books: state.books,
-    addBookFromFile,
-    removeBook,
-    setStatus,
-    setCurrentChunkIndex,
-    setRate,
-    renameBook,
-    getChunks,
-  };
+  const value: AudiobookContextValue = useMemo(
+    () => ({
+      books: state.books,
+      addBookFromFile,
+      removeBook,
+      setStatus,
+      setCurrentChunkIndex,
+      setRate,
+      renameBook,
+      getChunks,
+    }),
+    [state.books, addBookFromFile, removeBook, setStatus, setCurrentChunkIndex, setRate, renameBook, getChunks]
+  );
 
   return <AudiobookContext.Provider value={value}>{children}</AudiobookContext.Provider>;
 }

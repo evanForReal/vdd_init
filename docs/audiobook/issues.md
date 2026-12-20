@@ -192,6 +192,91 @@ realistic way someone "listens to an audiobook" hands-free — is still
 unconfirmed and needs checking on the user's actual phone, not assumed
 from the architecture alone.
 
+**Correction, found while chasing ISSUE-8 below:** the lookahead-queue
+removal above was a real fix for a real hazard, but it turned out NOT to
+be why playback was actually failing — a second recording, sent after
+this fix shipped, showed the exact same "nothing ever really plays"
+symptom. The actual root cause was ISSUE-8: a React context bug that tore
+down and rebuilt the player on every chunk transition, independent of
+iOS, lookahead queueing, or anything about `speechSynthesis` itself. Left
+here rather than deleted because the lookahead-queue hazard is real and
+the fix for it is still correct and still in place — it just wasn't the
+whole story, and claiming otherwise at the time was a mistake worth
+being honest about.
+
+### ISSUE-8 — the actual reason playback never sustained past the first chunk
+**Status:** fixed
+**Area:** `src/audiobook/context/AudiobookContext.tsx`,
+`src/audiobook/pages/ReaderPage.tsx`
+
+The real bug behind two straight rounds of "it still doesn't play any
+sound" reports, found by instrumenting a fake `speechSynthesis.speak()` in
+Playwright and watching exactly when `cancel()` got called: `onChunkStart`
+fires `setCurrentChunkIndex(bookId, i)` on *every* chunk transition (the
+first one included). That calls `AudiobookProvider`'s `setState`, which
+re-renders the provider. `getChunks` (and the whole context `value`
+object) was a plain function/object literal recreated fresh on every
+render — never memoized — so every single chunk transition handed
+`ReaderPage` a "new" `getChunks` reference. `ReaderPage`'s chunk-loading
+effect depends on `[bookId, getChunks]`, so a new `getChunks` identity
+re-ran it, calling `setChunks` with a brand-new (if content-identical)
+array reference, which in turn re-ran the player-creation effect
+(`[chunks, bookId]`) — tearing down the in-flight `ChunkPlayer` and
+building a fresh one, canceling whatever utterance was mid-flight, every
+time. This has nothing to do with iOS specifically: reproduced directly
+in headless Chromium by logging every `cancel()` call's stack trace,
+which pointed straight at the chunk-loading effect's cleanup running
+right after `ChunkPlayer.play()`.
+
+This also explains "i cannot return it to a paused state after playing a
+passage" — `playerRef.current` was being silently replaced out from under
+the pause button, so by the time anyone tapped pause they were likely
+acting on a different player instance than the one actually (trying to)
+speak.
+
+Fixed by wrapping every mutator in `AudiobookProvider` in `useCallback`
+(all of them already used `setState`'s updater-function form, so none
+actually needed to close over `state`) and the context `value` itself in
+`useMemo`. Verified directly: an instrumented Playwright run played 370+
+sequential utterances over 7.5 seconds without a single unwanted
+`cancel()`, advancing cleanly from the book's start to chapter 31 of 81
+(43%); a separate pause/resume test confirmed tapping pause actually stops
+new utterances from starting (previously indistinguishable from "stuck"),
+and tapping play again correctly resumes.
+
+Also fixed while here, a second, independent bug in `ReaderPage.togglePlay`:
+it branched on `player.isPlaying` (the `ChunkPlayer`'s own internal flag)
+rather than React's own `isPlaying` state to decide whether to pause or
+play. Those two can legitimately disagree (an error can flip the player's
+internal flag off on its own, for instance), and the button has to agree
+with what it's currently showing the user, not with a second, independent
+source of truth. Now branches on React's `isPlaying` only.
+
+Also added: `onError` now passes through the real
+`SpeechSynthesisErrorEvent.error` code, surfaced as a visible banner in
+the reader ("playback failed (...)") instead of silently reverting the
+play button with no explanation — if something does go wrong on a real
+device from here on, it should be visible, not silent.
+
+Also hedged while here (not confirmed as a cause, but a real, independently
+documented iOS Safari hazard `types.ts` already flagged years before any
+of this — "SpeechSynthesisUtterance has known truncation/reliability bugs
+on very long strings"): each *displayed* chunk (now 1400-2600 chars, up
+from the original 220-420, specifically to stop showing a raw "chunk X of
+1000" counter) is spoken as however many ≤300-character
+`SpeechSynthesisUtterance`s its text splits into internally
+(`splitForSpeech`, sentence-aware, falls back to a hard wrap for
+punctuation-free text) — invisible to the UI, which still only ever sees
+one chunk start and end. The explicit voice-scoring/selection logic
+(`pickEnglishVoice`/`scoreVoice`, preferring voices with
+"enhanced"/"premium" in the name) was also removed in the same pass: that
+preference is itself a known way to end up with a voice `getVoices()`
+lists as available but that isn't actually downloaded on-device, which can
+make `speak()` produce nothing. `utter.lang = "en-US"` alone -- which is
+what actually fixed the wrong-language bug -- is simpler and has no
+equivalent failure mode: the browser picks its own installed default for
+the language, never a specific voice object that might not work.
+
 ### ISSUE-6 — the repo-stored seed library, and its one-way boundary
 **Status:** built
 **Area:** `scripts/extract-audiobook.mjs`, `public/audiobooks/` (`index.json`

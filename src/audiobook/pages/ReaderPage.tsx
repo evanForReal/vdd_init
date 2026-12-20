@@ -13,6 +13,7 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
 
   const [chunks, setChunks] = useState<string[] | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [index, setIndex] = useState(book?.currentChunkIndex ?? 0);
   const [editingTitle, setEditingTitle] = useState(false);
   const [chaptersOpen, setChaptersOpen] = useState(false);
@@ -32,6 +33,7 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
     if (!chunks || !book) return;
     const player = new ChunkPlayer(chunks, book.currentChunkIndex, book.rate, {
       onChunkStart: (i) => {
+        setPlaybackError(null);
         setIndex(i);
         setCurrentChunkIndex(bookId, i);
       },
@@ -39,7 +41,10 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
         setIsPlaying(false);
         setStatus(bookId, "done");
       },
-      onError: () => setIsPlaying(false),
+      onError: (error) => {
+        setIsPlaying(false);
+        setPlaybackError(error);
+      },
     });
     playerRef.current = player;
     return () => {
@@ -79,10 +84,15 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
   function togglePlay() {
     const player = playerRef.current;
     if (!player || !book) return;
-    if (player.isPlaying) {
+    // Branch on React's own isPlaying, not player.isPlaying -- the two can
+    // desync (e.g. a playback error flips the player's internal flag off
+    // on its own), and the button has to agree with what it's showing the
+    // user, not with a second, independent source of truth.
+    if (isPlaying) {
       player.pause();
       setIsPlaying(false);
     } else {
+      setPlaybackError(null);
       if (book.status === "to-listen") setStatus(bookId, "listening");
       player.play();
       setIsPlaying(true);
@@ -151,6 +161,11 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
         <p className="empty-state">loading...</p>
       ) : (
         <>
+          {playbackError && (
+            <div className="banner warning">
+              playback failed ({playbackError}) -- try again, or a different speed.
+            </div>
+          )}
           <div className="audiobook-progress-track">
             <div className="audiobook-progress-fill" style={{ width: `${pct}%` }} />
           </div>
