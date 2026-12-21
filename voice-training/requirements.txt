@@ -6,7 +6,13 @@
 
 coqui-tts==0.29.0        # actively-maintained fork of the original coqui-ai/TTS; includes the XTTS-v2 training recipe
 faster-whisper==1.2.1    # transcribes the raw recordings during dataset prep
-soundfile==0.13.1
-pydub==0.25.1
-librosa==0.10.2          # loudness/silence analysis during segmentation
+soundfile==0.13.1        # writes the self-test/synthesized wavs in export_voice.py and synthesize.py
 numpy<2                  # coqui-tts / torch-ecosystem compatibility as of this writing -- relax if the box's resolved versions disagree
+
+# librosa and pydub were needed by an earlier draft of prepare_dataset.py
+# that hand-rolled dataset segmentation; the final version delegates to
+# Coqui's own format_audio_list() instead (see _vendor.py) and doesn't
+# import either directly -- removed rather than left as dead, version-
+# conflicting weight (librosa==0.10.2 pinned here directly conflicted with
+# coqui-tts 0.29.0's own librosa>=0.11.0 requirement, confirmed the hard
+# way on the actual rented GPU box).
