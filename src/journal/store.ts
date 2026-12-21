@@ -53,6 +53,7 @@ export interface Settings {
   repo: string;
   branch: string;
   token: string;
+  inbox?: string;
   importedDiary?: boolean;
 }
 
@@ -69,6 +70,7 @@ export interface JournalState {
 const KEY = "studio-v1";
 const DIARY_KEY = "lift-log-blog-v1";
 const REPO = { repo: "evanForReal/vdd_init", branch: "main" };
+const INBOX = "evanForReal/journal-inbox";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -108,6 +110,7 @@ export function load(): JournalState {
   }
   // the standalone studio published to the old site repo; this module publishes here
   if (s.settings.repo !== REPO.repo) Object.assign(s.settings, REPO);
+  if (s.settings.inbox === undefined) s.settings.inbox = INBOX;
   importDiary(s);
   // blank text notes left by an abandoned "+"
   s.notes = s.notes.filter((n) => n.kind === "voice" || n.label || n.transcript.trim() || n.bullets.length);

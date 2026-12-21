@@ -4098,3 +4098,10 @@ body.sheet-open .app-main {
 .journal-notes-status { text-align: left; white-space: normal; margin: 0 0 10px; }
 .journal-build { margin: 22px 0 0; font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: var(--text-faint); text-transform: none; }
 .journal-file svg { width: 18px; height: 18px; }
+.journal-add { position: relative; }
+.journal-add > .icon-btn svg { width: 18px; height: 18px; }
+.journal-menu-scrim { position: fixed; inset: 0; z-index: 20; }
+.journal-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 21; min-width: 168px; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: var(--surface, #efe8da); border: 1px solid var(--border); box-shadow: var(--shadow-lift, 0 10px 30px rgba(40, 34, 26, 0.18)); }
+.journal-menu > * { display: block; text-align: left; padding: 11px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
+.journal-menu > *:active, .journal-menu > *:hover { background: var(--accent-soft); }
+.journal-menu .journal-file { display: block; }

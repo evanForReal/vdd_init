@@ -6,6 +6,7 @@ import { MenuIcon, MicIcon, PlusIcon } from "../nutrition/components/Icons";
 import { POSTS, type Post } from "./posts";
 import { JournalArt } from "./JournalArt";
 import { importFiles } from "./importer";
+import { pullInbox, removeFromInbox } from "./inbox";
 import { BUILD } from "../version";
 import {
   clip, delAudio, fmtSec, fmtTime, getAudio, load, putAudio, save, splitTags, suggestBullets, today, uid,
@@ -94,6 +95,53 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   const addRef = useRef(addFiles);
   addRef.current = addFiles;
 
+  // Voice Memos inbox: pulled on open, on return to the app, and from the add menu.
+  const live = useRef(S);
+  live.current = S;
+  const syncing = useRef(false);
+  async function syncInbox(manual: boolean): Promise<number> {
+    const { inbox, token, author } = live.current.settings;
+    if (!inbox?.trim() || !token) {
+      if (manual) setSheet({ kind: "settings" });
+      return -1;
+    }
+    if (syncing.current || busy.current) return 0;
+    syncing.current = true;
+    try {
+      if (manual) setStatus("checking voice memos…");
+      const pulled = await pullInbox(inbox.trim(), token);
+      if (!pulled.length) {
+        if (manual) setStatus("");
+        return 0;
+      }
+      const { notes, skipped } = await importFiles(pulled.map((p) => p.file), live.current.current, author);
+      if (notes.length) update((s) => { s.notes.push(...notes); });
+      await removeFromInbox(inbox.trim(), token, pulled.filter((p) => !skipped.includes(p.file.name)));
+      if (!notes.length && !manual) return 0;
+      setTab("notes");
+      setStatus([`added ${notes.length} from voice memos`, skipped.length ? `can't read ${skipped.join(", ")}` : ""].filter(Boolean).join(" · "));
+      return notes.length;
+    } catch (e) {
+      if (manual) setStatus(`voice memos: ${(e as Error).message}`);
+      return 0;
+    } finally {
+      syncing.current = false;
+    }
+  }
+  const syncRef = useRef(syncInbox);
+  syncRef.current = syncInbox;
+  useEffect(() => {
+    void syncRef.current(false);
+    const onVis = () => { if (document.visibilityState === "visible") void syncRef.current(false); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
+
+  async function voiceMemos() {
+    const n = await syncInbox(true);
+    if (n === 0) location.href = "voicememos://";
+  }
+
   useEffect(() => {
     const inField = () => {
       const el = document.activeElement;
@@ -167,7 +215,7 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
             update={update}
           />
         )}
-        {tab === "notes" && <NotesTab S={S} update={update} onOpen={(id) => setSheet({ kind: "note", id })} onInsert={insert} setStatus={setStatus} status={status} onFiles={addFiles} />}
+        {tab === "notes" && <NotesTab S={S} update={update} onOpen={(id) => setSheet({ kind: "note", id })} onInsert={insert} setStatus={setStatus} status={status} onFiles={addFiles} onVoiceMemos={voiceMemos} />}
       </main>
 
       <nav className="bottom-nav">
@@ -408,7 +456,7 @@ interface Rec {
 }
 
 function NotesTab({
-  S, update, onOpen, onInsert, setStatus, status, onFiles,
+  S, update, onOpen, onInsert, setStatus, status, onFiles, onVoiceMemos,
 }: {
   S: JournalState;
   update: (fn: (s: JournalState) => void) => void;
@@ -417,7 +465,9 @@ function NotesTab({
   setStatus: (s: string) => void;
   status: string;
   onFiles: (files: File[]) => void;
+  onVoiceMemos: () => void;
 }) {
+  const [menu, setMenu] = useState(false);
   const rec = useRef<Rec | null>(null);
   const [live, setLive] = useState<{ secs: number; text: string } | null>(null);
   const [q, setQ] = useState("");
@@ -503,13 +553,24 @@ function NotesTab({
         ) : (
           <>
             <button className="icon-btn" onClick={textNote} aria-label="text note"><PlusIcon /></button>
-            <label className="icon-btn journal-file" aria-label="add files">
-              <UploadIcon />
-              <input
-                type="file" multiple
-                onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; onFiles(f); }}
-              />
-            </label>
+            <div className="journal-add">
+              <button className="icon-btn" aria-label="add" aria-expanded={menu} onClick={() => setMenu((m) => !m)}><UploadIcon /></button>
+              {menu && (
+                <>
+                  <div className="journal-menu-scrim" onClick={() => setMenu(false)} />
+                  <div className="journal-menu" role="menu">
+                    <button role="menuitem" onClick={() => { setMenu(false); onVoiceMemos(); }}>voice memos</button>
+                    <label role="menuitem" className="journal-file">
+                      files
+                      <input
+                        type="file" multiple
+                        onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; setMenu(false); onFiles(f); }}
+                      />
+                    </label>
+                  </div>
+                </>
+              )}
+            </div>
           </>
         )}
       </div>
@@ -721,10 +782,10 @@ function SettingsSheet({ S, update, onClose, setStatus }: { S: JournalState; upd
     <Sheet onClose={close}>
       <SheetHead title="settings" onClose={close} />
       <div className="form">
-        {(["author", "repo", "branch"] as const).map((k) => (
+        {(["author", "repo", "branch", "inbox"] as const).map((k) => (
           <div key={k} className="form">
             <label className="field-label">{k === "author" ? "name" : k}</label>
-            <input className="text-field keep-case" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+            <input className="text-field keep-case" value={f[k] ?? ""} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
           </div>
         ))}
         <label className="field-label">token</label>
