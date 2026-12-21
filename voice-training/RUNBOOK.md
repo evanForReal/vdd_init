@@ -35,12 +35,17 @@ python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## 3. Install torch matching the box's CUDA version
+## 3. Install torch + torchaudio matching the box's CUDA version
+
+Both, not just torch -- coqui-tts's own package import fails outright
+without torchaudio specifically (confirmed the hard way on the actual
+rented box: torch alone imports and reports CUDA fine, the failure only
+shows up once something tries to `import TTS`).
 
 ```bash
 # Replace cu121 with whatever nvidia-smi actually reported in step 1
-pip install torch --index-url https://download.pytorch.org/whl/cu121
-python3 -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu121
+python3 -c "import torch, torchaudio; print(torch.cuda.is_available(), torch.cuda.get_device_name(0), torchaudio.__version__)"
 ```
 
 Both must print sensibly before continuing -- `False` here means stop and
