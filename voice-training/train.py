@@ -61,6 +61,13 @@ def main():
         print(f"{args.train_csv} doesn't exist -- run prepare_dataset.py first", file=sys.stderr)
         sys.exit(1)
 
+    # Must be absolute -- see the matching comment in prepare_dataset.py.
+    # prepare_dataset.py already resolves its own out_dir, so this only
+    # matters if these were overridden via --train-csv/--eval-csv directly.
+    args.train_csv = args.train_csv.resolve()
+    args.eval_csv = args.eval_csv.resolve()
+    args.output_dir = args.output_dir.resolve()
+
     try:
         import torch
     except ImportError:

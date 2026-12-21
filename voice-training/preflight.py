@@ -133,14 +133,22 @@ def main() -> None:
         print("metadata_train.csv has no rows at all -- nothing to preflight", file=sys.stderr)
         sys.exit(1)
 
-    clips_dst = PREFLIGHT_DIR / "clips"
-    if not clips_dst.exists():
-        clips_dst.symlink_to((PREPARED_DIR / "clips").resolve())
+    # format_audio_list() writes clip paths into the CSV as "wavs/<name>.wav"
+    # (confirmed directly in TTS/demos/xtts_ft_demo/utils/formatter.py:
+    # `audio_file = f"wavs/{audio_file_name}_{i}.wav"`) relative to out_path
+    # -- the actual clips directory is named wavs/, not clips/. An earlier
+    # version of this script symlinked a nonexistent "clips" dir, which made
+    # every single row resolve as "not found" without raising, since the
+    # coqui formatter silently counts and skips missing files instead of
+    # erroring -- caught by the assert below instead, with a clear count.
+    wavs_dst = PREFLIGHT_DIR / "wavs"
+    if not wavs_dst.exists():
+        wavs_dst.symlink_to((PREPARED_DIR / "wavs").resolve())
 
     # The "coqui" formatter is the plain function load_tts_samples() calls
     # internally after unpacking its own BaseTTSConfig wrapper -- calling it
     # directly here checks the exact same thing (does the truncated CSV +
-    # clips/ actually resolve to real, existing audio files) without needing
+    # wavs/ actually resolve to real, existing audio files) without needing
     # to construct a full Coqpit training config just for this one check.
     train_items = coqui_formatter(str(PREFLIGHT_DIR), "metadata_train.csv")
     eval_items = coqui_formatter(str(PREFLIGHT_DIR), "metadata_eval.csv")
@@ -148,7 +156,7 @@ def main() -> None:
           f"{len(train_items)} train / {len(eval_items)} eval usable samples", file=sys.stderr)
     assert len(train_items) > 0, (
         "Coqui's own formatter resolved zero usable training samples from the truncated CSV -- "
-        "check that the audio files referenced actually exist under clips/"
+        "check that the audio files referenced actually exist under wavs/"
     )
 
     step(5, total_steps, "One real training step (real train_gpt(), real batch size, truncated data)")
@@ -156,14 +164,20 @@ def main() -> None:
     # here means the real base-checkpoint download succeeded, real audio
     # collates correctly, and a real forward+backward+optimizer step
     # completes on this exact GPU at the real planned batch size.
+    # Must be absolute -- see the matching comment in prepare_dataset.py.
+    # train_gpt() derives its dataset root as os.path.dirname(train_csv) and
+    # reuses train_csv itself (unchanged) as meta_file_train; that only
+    # collapses back to the right file via os.path.join's absolute-path
+    # override, so a relative path here would make it look for a doubled,
+    # nonexistent nested path instead.
     config_path, checkpoint_path, vocab_path, trainer_out_path, speaker_ref = train_gpt(
         language="en",
         num_epochs=1,
         batch_size=BATCH_SIZE,
         grad_acumm=GRAD_ACCUM_STEPS,
-        train_csv=str(train_csv),
-        eval_csv=str(eval_csv),
-        output_path=str(PREFLIGHT_DIR / "run"),
+        train_csv=str(train_csv.resolve()),
+        eval_csv=str(eval_csv.resolve()),
+        output_path=str((PREFLIGHT_DIR / "run").resolve()),
     )
     assert Path(checkpoint_path).exists(), f"base checkpoint missing after supposed download: {checkpoint_path}"
     assert Path(config_path).exists()

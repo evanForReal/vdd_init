@@ -48,6 +48,15 @@ def main():
         "lowering this so eval doesn't eat too much of an already-small training set.",
     )
     args = parser.parse_args()
+    # Must be absolute: train_gpt() (stage 2) builds its dataset config as
+    # path=os.path.dirname(train_csv), meta_file_train=train_csv (the full
+    # path, unchanged) -- os.path.join(root_path, meta_file) only collapses
+    # back to the right file when meta_file is itself absolute (Python's
+    # os.path.join discards earlier components once it hits an absolute
+    # one); a relative out_dir here would make that join double up into a
+    # nonexistent nested path downstream. Coqui's own demo app defaults its
+    # equivalent --out_path to /tmp/xtts_ft/ (absolute) for the same reason.
+    args.out_dir = args.out_dir.resolve()
 
     raw_files = sorted(
         p for p in args.raw_dir.iterdir() if p.suffix.lower() in AUDIO_EXTENSIONS
