@@ -27,6 +27,20 @@
 // *displayed* chunk is therefore spoken as however many short
 // SpeechSynthesisUtterances its text splits into (see splitForSpeech) --
 // invisible to the UI, which still only ever sees one chunk start and end.
+// Implemented by both ChunkPlayer here (live speechSynthesis) and
+// PrerenderedAudioPlayer (audioPlayer.ts, real pre-rendered audio files) so
+// ReaderPage can hold either behind one reference and not care which book
+// it's actually playing.
+export interface AudiobookPlayer {
+  play(): void;
+  pause(): void;
+  stop(): void;
+  seek(index: number): void;
+  setRate(rate: number): void;
+  readonly isPlaying: boolean;
+  readonly currentIndex: number;
+}
+
 export interface PlayerCallbacks {
   onChunkStart?: (index: number) => void;
   onFinished?: () => void;
@@ -72,7 +86,7 @@ function splitForSpeech(text: string): string[] {
   return pieces.filter((p) => p.length > 0);
 }
 
-export class ChunkPlayer {
+export class ChunkPlayer implements AudiobookPlayer {
   private chunks: string[];
   private index: number;
   private pieces: string[] = [];

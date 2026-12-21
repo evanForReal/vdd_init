@@ -80,7 +80,8 @@ export function emptyBookMeta(
   title: string,
   author: string | undefined,
   totalChunks: number,
-  chapters: Chapter[] = []
+  chapters: Chapter[] = [],
+  audioChunkFiles?: (string | null)[]
 ): Audiobook {
   return {
     id,
@@ -92,5 +93,6 @@ export function emptyBookMeta(
     currentChunkIndex: 0,
     rate: 1,
     chapters,
+    audioChunkFiles,
   };
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAudiobooks } from "../context/AudiobookContext";
-import { ChunkPlayer, speechSynthesisSupported } from "../tts";
+import { ChunkPlayer, speechSynthesisSupported, type AudiobookPlayer } from "../tts";
+import { PrerenderedAudioPlayer } from "../audioPlayer";
 import { PauseIcon, PlayIcon } from "../components/Icons";
 import { ChaptersSheet } from "../components/ChaptersSheet";
 import type { PlaybackRate } from "../types";
@@ -17,7 +18,7 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
   const [index, setIndex] = useState(book?.currentChunkIndex ?? 0);
   const [editingTitle, setEditingTitle] = useState(false);
   const [chaptersOpen, setChaptersOpen] = useState(false);
-  const playerRef = useRef<ChunkPlayer | null>(null);
+  const playerRef = useRef<AudiobookPlayer | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,10 +30,23 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
     };
   }, [bookId, getChunks]);
 
+  // Real pre-rendered narration (voice-training/) is only ever complete for
+  // a book or not at all here -- a partial render (still being generated,
+  // or genuinely missing some chunks) falls all the way back to live
+  // speechSynthesis for the whole book rather than switching players
+  // mid-playback chunk by chunk, which is why this checks every entry is
+  // present, not just that the array exists.
+  const audioUrls = useMemo(() => {
+    const files = book?.audioChunkFiles;
+    if (!chunks || !files || files.length !== chunks.length) return null;
+    if (!files.every((f): f is string => f != null)) return null;
+    return files.map((f) => `${import.meta.env.BASE_URL}audiobooks/${bookId}/audio/${f}`);
+  }, [book?.audioChunkFiles, chunks, bookId]);
+
   useEffect(() => {
     if (!chunks || !book) return;
-    const player = new ChunkPlayer(chunks, book.currentChunkIndex, book.rate, {
-      onChunkStart: (i) => {
+    const callbacks = {
+      onChunkStart: (i: number) => {
         setPlaybackError(null);
         setIndex(i);
         setCurrentChunkIndex(bookId, i);
@@ -41,22 +55,26 @@ export function ReaderPage({ bookId, onBack }: { bookId: string; onBack: () => v
         setIsPlaying(false);
         setStatus(bookId, "done");
       },
-      onError: (error) => {
+      onError: (error: string) => {
         setIsPlaying(false);
         setPlaybackError(error);
       },
-    });
+    };
+    const player: AudiobookPlayer = audioUrls
+      ? new PrerenderedAudioPlayer(audioUrls, book.currentChunkIndex, book.rate, callbacks)
+      : new ChunkPlayer(chunks, book.currentChunkIndex, book.rate, callbacks);
     playerRef.current = player;
     return () => {
       player.stop();
       playerRef.current = null;
     };
-    // Rebuilt only when the chunk text or book identity changes -- rate and
-    // resume position are applied via the player's own setRate/seek below,
-    // not by recreating the player (that would restart from book.rate /
-    // book.currentChunkIndex as they were at mount, stale on every change).
+    // Rebuilt only when the chunk text, the resolved audio URLs, or book
+    // identity changes -- rate and resume position are applied via the
+    // player's own setRate/seek below, not by recreating the player (that
+    // would restart from book.rate/book.currentChunkIndex as they were at
+    // mount, stale on every change).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chunks, bookId]);
+  }, [chunks, audioUrls, bookId]);
 
   // The chapter containing the current chunk -- the last chapter whose
   // start is at or before it. Chapters are a navigation aid layered on top
