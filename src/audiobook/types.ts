@@ -46,6 +46,19 @@ export interface Audiobook {
    *  explicitly chosen -- voices are enumerated live from the browser, not
    *  stored as a catalog, since the available set varies by device/OS. */
   voiceURI?: string;
+  /** Per-chunk pre-rendered narration audio filenames (relative to
+   *  `audiobooks/<id>/audio/` under the site's base URL), one entry per
+   *  chunk, `null` where that chunk hasn't been rendered -- see
+   *  voice-training/synthesize.py, which is what actually produces these.
+   *  Only ever set on repo-seeded books (see AudiobookContext's
+   *  seedFromRepoLibrary): pre-rendering needs the voice-training pipeline's
+   *  Python/GPU stack, which doesn't run in-browser, so a book added live
+   *  from a phone's file picker never has this and always uses live
+   *  speechSynthesis (tts.ts) instead. Treated as present only when every
+   *  entry is non-null -- ReaderPage falls back to live synthesis entirely
+   *  for a book whose pre-rendering is incomplete, rather than switching
+   *  players mid-book. */
+  audioChunkFiles?: (string | null)[];
 }
 
 export interface AudiobookLibraryState {

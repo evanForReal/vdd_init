@@ -18,6 +18,27 @@ interface RepoBookFile {
   chapters?: Chapter[];
 }
 
+interface RepoAudioIndex {
+  chunkFiles: (string | null)[];
+}
+
+// A book's pre-rendered audio (voice-training/synthesize.py's output) is a
+// separate fetch, not part of the main book JSON -- the (potentially large)
+// text payload and the audio file list change independently (re-rendering
+// audio with a retrained voice shouldn't require re-publishing the text).
+// 404 here just means this book has no pre-rendered audio yet, same
+// "silent, non-required" treatment as every other fetch in this function.
+async function fetchAudioIndex(id: string): Promise<(string | null)[] | undefined> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}audiobooks/${id}/audio/index.json`);
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as RepoAudioIndex;
+    return data.chunkFiles;
+  } catch {
+    return undefined;
+  }
+}
+
 // Books seeded into the repo (via `npm run extract-audiobook`, see
 // docs/audiobook/issues.md) are static assets under public/audiobooks/ --
 // this is how they reach a device that never ran the live converter on
@@ -42,7 +63,15 @@ async function seedFromRepoLibrary(
         const res = await fetch(`${import.meta.env.BASE_URL}audiobooks/${entry.id}.json`);
         if (!res.ok) return null;
         const book = (await res.json()) as RepoBookFile;
-        const meta = emptyBookMeta(book.id, book.title, book.author, book.chunks.length, book.chapters ?? []);
+        const audioChunkFiles = await fetchAudioIndex(book.id);
+        const meta = emptyBookMeta(
+          book.id,
+          book.title,
+          book.author,
+          book.chunks.length,
+          book.chapters ?? [],
+          audioChunkFiles
+        );
         return { meta, chunks: book.chunks };
       })
     );

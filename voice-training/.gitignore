@@ -1,0 +1,14 @@
+# Raw voice recordings and trained checkpoints are a working clone of a
+# real person's voice -- never committed here. See README.md.
+data/
+checkpoints/
+output/
+*.wav
+*.pth
+*.pt
+*.onnx
+*.ckpt
+venv/
+.venv/
+__pycache__/
+*.pyc

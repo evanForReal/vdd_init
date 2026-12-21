@@ -1,0 +1,12 @@
+# torch is NOT pinned here -- install it separately, matching whatever CUDA
+# version the rented GPU box actually has, e.g.:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+# (check `nvidia-smi` on the box first; see RUNBOOK.md step 1). A GPU-mismatched
+# wheel installed from this file would silently fall back to CPU for training.
+
+coqui-tts==0.29.0        # actively-maintained fork of the original coqui-ai/TTS; includes the XTTS-v2 training recipe
+faster-whisper==1.2.1    # transcribes the raw recordings during dataset prep
+soundfile==0.13.1
+pydub==0.25.1
+librosa==0.10.2          # loudness/silence analysis during segmentation
+numpy<2                  # coqui-tts / torch-ecosystem compatibility as of this writing -- relax if the box's resolved versions disagree
