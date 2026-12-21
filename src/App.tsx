@@ -4,7 +4,7 @@ import { WorkoutApp } from "./WorkoutApp";
 import { NutritionApp } from "./nutrition/NutritionApp";
 import { TdApp } from "./td/TdApp";
 import { BetterDApp } from "./betterd/BetterDApp";
-import { BlogApp } from "./blog/BlogApp";
+import { JournalApp } from "./journal/JournalApp";
 import { AudiobookApp } from "./audiobook/AudiobookApp";
 import { BookmarksProvider } from "./context/BookmarksContext";
 
@@ -24,7 +24,7 @@ export default function App() {
       ) : mode === "betterd" ? (
         <BetterDApp onBack={() => setMode("home")} />
       ) : mode === "blog" ? (
-        <BlogApp onBack={() => setMode("home")} />
+        <JournalApp onBack={() => setMode("home")} />
       ) : mode === "audiobook" ? (
         <AudiobookApp onBack={() => setMode("home")} />
       ) : (
