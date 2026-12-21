@@ -335,6 +335,27 @@ function WriteTab({
 }
 
 // ---------------- notes ----------------
+function audioLength(blob: Blob): Promise<number | undefined> {
+  return new Promise((res) => {
+    const a = new Audio();
+    const url = URL.createObjectURL(blob);
+    const done = (v?: number) => { URL.revokeObjectURL(url); res(v); };
+    a.preload = "metadata";
+    a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : undefined);
+    a.onerror = () => done(undefined);
+    setTimeout(() => done(undefined), 4000);
+    a.src = url;
+  });
+}
+
+function UploadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 15V4.5M7.5 9 12 4.5 16.5 9M5 15.5v4h14v-4" />
+    </svg>
+  );
+}
+
 interface Rec {
   mr: MediaRecorder;
   stream: MediaStream;
@@ -418,6 +439,69 @@ function NotesTab({
     if (!transcript) onOpen(n.id);
   }
 
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Imports audio (Voice Memos .m4a, .mp3, .wav, ...) and text. A text file that shares an audio file's
+  // base name becomes its transcript, so a memo and its copied transcript can be dropped together.
+  async function importFiles(files: File[]) {
+    const base = (f: File) => f.name.replace(/\.[^.]+$/, "");
+    const isAudio = (f: File) => f.type.startsWith("audio/") || /\.(m4a|mp3|wav|aac|caf|ogg|oga|opus|webm|flac|aiff?)$/i.test(f.name);
+    const isText = (f: File) => f.type.startsWith("text/") || /\.(txt|md)$/i.test(f.name);
+    const texts = new Map<string, string>();
+    for (const f of files.filter(isText)) texts.set(base(f), await f.text());
+    const made: Note[] = [];
+    for (const f of files.filter(isAudio)) {
+      const audioId = uid();
+      await putAudio(audioId, f.type ? f : new Blob([f], { type: "audio/mp4" }));
+      const transcript = (texts.get(base(f)) ?? "").trim();
+      texts.delete(base(f));
+      made.push({
+        id: uid(), workspaceId: S.current, kind: "voice", label: base(f), transcript, bullets: suggestBullets(transcript), tags: [], marks: [],
+        audioId, duration: await audioLength(f), author: S.settings.author, created: f.lastModified || Date.now(),
+      });
+    }
+    for (const [name, t] of texts) made.push(textNoteFrom(t.trim(), name));
+    if (!made.length) return setStatus("nothing to import");
+    update((s) => { s.notes.push(...made); });
+    if (made.length === 1 && !made[0].transcript) onOpen(made[0].id);
+  }
+
+  function textNoteFrom(t: string, label = ""): Note {
+    return {
+      id: uid(), workspaceId: S.current, kind: "text", label: label || clip(t, 5).replace(/…$/, ""), transcript: t, bullets: suggestBullets(t),
+      tags: [], marks: [], author: S.settings.author, created: Date.now(),
+    };
+  }
+
+  // Paste anywhere on the tab: audio files import; text pasted outside a field becomes a note.
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) { e.preventDefault(); void importFiles(files); return; }
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable) return;
+      const t = e.clipboardData?.getData("text/plain")?.trim();
+      if (!t) return;
+      e.preventDefault();
+      const n = textNoteFrom(t);
+      update((s) => { s.notes.push(n); });
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      void importFiles([...e.dataTransfer.files]);
+    };
+    const onOver = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("drop", onDrop);
+    document.addEventListener("dragover", onOver);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("drop", onDrop);
+      document.removeEventListener("dragover", onOver);
+    };
+  });
+
   function textNote() {
     const n: Note = { id: uid(), workspaceId: S.current, kind: "text", label: "", transcript: "", bullets: [], tags: [], marks: [], author: S.settings.author, created: Date.now() };
     update((s) => { s.notes.push(n); });
@@ -438,8 +522,16 @@ function NotesTab({
         {live ? (
           <div className="journal-live keep-case"><span className="journal-live-t">{fmtSec(live.secs)}</span>{live.text.slice(-180)}</div>
         ) : (
-          <button className="icon-btn" onClick={textNote} aria-label="text note"><PlusIcon /></button>
+          <>
+            <button className="icon-btn" onClick={textNote} aria-label="text note"><PlusIcon /></button>
+            <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label="import voice memo"><UploadIcon /></button>
+          </>
         )}
+        <input
+          ref={fileRef} type="file" hidden multiple
+          accept="audio/*,.m4a,.mp3,.wav,.aac,.caf,.ogg,.opus,.webm,.flac,.aif,.aiff,.txt,.md,text/plain"
+          onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importFiles(f); }}
+        />
       </div>
 
       <input className="text-field keep-case journal-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="search notes" />

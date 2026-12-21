@@ -28,9 +28,6 @@ ${desc ? `<meta name="description" content="${esc(desc)}">
 <meta property="og:description" content="${esc(desc)}">
 ` : ""}<meta property="og:title" content="${esc(title)}">
 <meta name="theme-color" content="${paper ? "#e4ddce" : "#15120f"}">
-${paper ? `<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap">` : ""}
 <link rel="stylesheet" href="${rel}assets/site.css">
 <link rel="alternate" type="application/atom+xml" title="${esc(site.name)}" href="${rel}feed.xml">
 ${head}${art ? `<script type="module" src="${rel}assets/art.js"></script>` : ""}
