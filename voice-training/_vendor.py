@@ -37,7 +37,15 @@ def ensure_xtts_ft_demo_importable() -> None:
         import TTS.demos.xtts_ft_demo.utils.formatter  # noqa: F401
 
         return
-    except ImportError:
+    except ModuleNotFoundError:
+        # Only this -- raised specifically when a module genuinely isn't
+        # found on sys.path -- means "the pip package doesn't ship this,
+        # fall back to the clone." A bare `except ImportError` here once
+        # also caught real failures *inside* an already-found TTS package
+        # (e.g. a torch/transformers version mismatch deep in its own
+        # import chain) and misreported them as "needs cloning," masking
+        # the actual error behind a confusing, irrelevant detour -- found
+        # the hard way on the actual rented GPU box.
         pass
 
     print(
