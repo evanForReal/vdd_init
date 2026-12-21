@@ -12,6 +12,10 @@ coqui-tts[codec]==0.29.0 # actively-maintained fork of the original coqui-ai/TTS
                          # fails its own package import without it -- confirmed the hard way on the actual rented
                          # GPU box, which resolved torch 2.16.
 faster-whisper==1.2.1    # transcribes the raw recordings during dataset prep
+av==18.1.1               # faster-whisper's own audio decoder calls av.open(..., metadata_errors=...), but PyAV
+                         # v19.0.0 dropped that param (and metadata_encoding/stream_options) in a rewrite; faster-
+                         # whisper==1.2.1 only requires av>=11 with no upper bound, so pip resolves a broken newer
+                         # av unless pinned here -- confirmed the hard way on the actual rented GPU box.
 soundfile==0.13.1        # writes the self-test/synthesized wavs in export_voice.py and synthesize.py
 numpy<2                  # coqui-tts / torch-ecosystem compatibility as of this writing -- relax if the box's resolved versions disagree
 pandas==2.2.3            # xtts_ft_demo/utils/formatter.py imports this directly; not a core coqui-tts dependency so
