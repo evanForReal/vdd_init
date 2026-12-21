@@ -4093,3 +4093,8 @@ body.sheet-open .app-main {
 .journal > .journal-top { position: absolute; z-index: 10; }
 .journal-input-title { border-bottom: 1px solid var(--border-soft); }
 .journal .prose a { color: var(--accent-strong); text-underline-offset: 0.18em; }
+.journal-file { display: inline-flex; align-items: center; justify-content: center; position: relative; overflow: hidden; cursor: pointer; }
+.journal-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
+.journal-notes-status { text-align: left; white-space: normal; margin: 0 0 10px; }
+.journal-build { margin: 22px 0 0; font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: var(--text-faint); text-transform: none; }
+.journal-file svg { width: 18px; height: 18px; }

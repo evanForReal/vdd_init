@@ -109,6 +109,8 @@ export function load(): JournalState {
   // the standalone studio published to the old site repo; this module publishes here
   if (s.settings.repo !== REPO.repo) Object.assign(s.settings, REPO);
   importDiary(s);
+  // blank text notes left by an abandoned "+"
+  s.notes = s.notes.filter((n) => n.kind === "voice" || n.label || n.transcript.trim() || n.bullets.length);
   if (!s.workspaces.length) s.workspaces.push({ id: s.current || uid(), name: "workspace", created: Date.now() });
   if (!s.workspaces.some((w) => w.id === s.current)) s.current = s.workspaces[0].id;
   return s;

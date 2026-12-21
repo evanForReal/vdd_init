@@ -5,6 +5,8 @@ import { Sheet } from "../components/Sheet";
 import { MenuIcon, MicIcon, PlusIcon } from "../nutrition/components/Icons";
 import { POSTS, type Post } from "./posts";
 import { JournalArt } from "./JournalArt";
+import { importFiles } from "./importer";
+import { BUILD } from "../version";
 import {
   clip, delAudio, fmtSec, fmtTime, getAudio, load, putAudio, save, splitTags, suggestBullets, today, uid,
   type Comment, type Draft, type JournalState, type Note,
@@ -49,7 +51,7 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   useEffect(() => save(S), [S]);
   useEffect(() => {
     if (!status) return;
-    const t = setTimeout(() => setStatus(""), 2400);
+    const t = setTimeout(() => setStatus(""), status.includes("can't") || status.includes("failed") ? 7000 : 3000);
     return () => clearTimeout(t);
   }, [status]);
 
@@ -70,6 +72,57 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
       if (!d) s.drafts.push((d = { ...draft }));
       Object.assign(d, patch, { updated: Date.now() });
     });
+
+  // Files and pasted text arrive from any tab; they land in the current workspace's notes.
+  const busy = useRef(false);
+  async function addFiles(files: File[]) {
+    if (!files.length || busy.current) return;
+    busy.current = true;
+    setTab("notes");
+    setStatus(`adding ${files.length}…`);
+    try {
+      const { notes, skipped } = await importFiles(files, S.current, S.settings.author);
+      if (notes.length) update((s) => { s.notes.push(...notes); });
+      setStatus([notes.length ? `added ${notes.length}` : "", skipped.length ? `can't read ${skipped.join(", ")}` : ""].filter(Boolean).join(" · "));
+      if (notes.length === 1 && !notes[0].transcript) setSheet({ kind: "note", id: notes[0].id });
+    } catch (e) {
+      setStatus(`import failed: ${(e as Error).message}`);
+    } finally {
+      busy.current = false;
+    }
+  }
+  const addRef = useRef(addFiles);
+  addRef.current = addFiles;
+
+  useEffect(() => {
+    const inField = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable;
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const files = [...(e.clipboardData?.files ?? [])];
+      if (files.length) { e.preventDefault(); void addRef.current(files); return; }
+      if (inField()) return;
+      const t = e.clipboardData?.getData("text/plain")?.trim();
+      if (!t) return;
+      e.preventDefault();
+      void addRef.current([new File([t], "pasted.txt", { type: "text/plain" })]);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      void addRef.current([...e.dataTransfer.files]);
+    };
+    const onOver = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    document.addEventListener("paste", onPaste);
+    document.addEventListener("drop", onDrop);
+    document.addEventListener("dragover", onOver);
+    return () => {
+      document.removeEventListener("paste", onPaste);
+      document.removeEventListener("drop", onDrop);
+      document.removeEventListener("dragover", onOver);
+    };
+  }, []);
 
   function insert(text: string) {
     const el = bodyRef.current;
@@ -114,7 +167,7 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
             update={update}
           />
         )}
-        {tab === "notes" && <NotesTab S={S} update={update} onOpen={(id) => setSheet({ kind: "note", id })} onInsert={insert} setStatus={setStatus} />}
+        {tab === "notes" && <NotesTab S={S} update={update} onOpen={(id) => setSheet({ kind: "note", id })} onInsert={insert} setStatus={setStatus} status={status} onFiles={addFiles} />}
       </main>
 
       <nav className="bottom-nav">
@@ -335,19 +388,6 @@ function WriteTab({
 }
 
 // ---------------- notes ----------------
-function audioLength(blob: Blob): Promise<number | undefined> {
-  return new Promise((res) => {
-    const a = new Audio();
-    const url = URL.createObjectURL(blob);
-    const done = (v?: number) => { URL.revokeObjectURL(url); res(v); };
-    a.preload = "metadata";
-    a.onloadedmetadata = () => done(Number.isFinite(a.duration) ? a.duration : undefined);
-    a.onerror = () => done(undefined);
-    setTimeout(() => done(undefined), 4000);
-    a.src = url;
-  });
-}
-
 function UploadIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -368,13 +408,15 @@ interface Rec {
 }
 
 function NotesTab({
-  S, update, onOpen, onInsert, setStatus,
+  S, update, onOpen, onInsert, setStatus, status, onFiles,
 }: {
   S: JournalState;
   update: (fn: (s: JournalState) => void) => void;
   onOpen: (id: string) => void;
   onInsert: (text: string) => void;
   setStatus: (s: string) => void;
+  status: string;
+  onFiles: (files: File[]) => void;
 }) {
   const rec = useRef<Rec | null>(null);
   const [live, setLive] = useState<{ secs: number; text: string } | null>(null);
@@ -439,69 +481,6 @@ function NotesTab({
     if (!transcript) onOpen(n.id);
   }
 
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  // Imports audio (Voice Memos .m4a, .mp3, .wav, ...) and text. A text file that shares an audio file's
-  // base name becomes its transcript, so a memo and its copied transcript can be dropped together.
-  async function importFiles(files: File[]) {
-    const base = (f: File) => f.name.replace(/\.[^.]+$/, "");
-    const isAudio = (f: File) => f.type.startsWith("audio/") || /\.(m4a|mp3|wav|aac|caf|ogg|oga|opus|webm|flac|aiff?)$/i.test(f.name);
-    const isText = (f: File) => f.type.startsWith("text/") || /\.(txt|md)$/i.test(f.name);
-    const texts = new Map<string, string>();
-    for (const f of files.filter(isText)) texts.set(base(f), await f.text());
-    const made: Note[] = [];
-    for (const f of files.filter(isAudio)) {
-      const audioId = uid();
-      await putAudio(audioId, f.type ? f : new Blob([f], { type: "audio/mp4" }));
-      const transcript = (texts.get(base(f)) ?? "").trim();
-      texts.delete(base(f));
-      made.push({
-        id: uid(), workspaceId: S.current, kind: "voice", label: base(f), transcript, bullets: suggestBullets(transcript), tags: [], marks: [],
-        audioId, duration: await audioLength(f), author: S.settings.author, created: f.lastModified || Date.now(),
-      });
-    }
-    for (const [name, t] of texts) made.push(textNoteFrom(t.trim(), name));
-    if (!made.length) return setStatus("nothing to import");
-    update((s) => { s.notes.push(...made); });
-    if (made.length === 1 && !made[0].transcript) onOpen(made[0].id);
-  }
-
-  function textNoteFrom(t: string, label = ""): Note {
-    return {
-      id: uid(), workspaceId: S.current, kind: "text", label: label || clip(t, 5).replace(/…$/, ""), transcript: t, bullets: suggestBullets(t),
-      tags: [], marks: [], author: S.settings.author, created: Date.now(),
-    };
-  }
-
-  // Paste anywhere on the tab: audio files import; text pasted outside a field becomes a note.
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const files = [...(e.clipboardData?.files ?? [])];
-      if (files.length) { e.preventDefault(); void importFiles(files); return; }
-      const el = document.activeElement;
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement | null)?.isContentEditable) return;
-      const t = e.clipboardData?.getData("text/plain")?.trim();
-      if (!t) return;
-      e.preventDefault();
-      const n = textNoteFrom(t);
-      update((s) => { s.notes.push(n); });
-    };
-    const onDrop = (e: DragEvent) => {
-      if (!e.dataTransfer?.files.length) return;
-      e.preventDefault();
-      void importFiles([...e.dataTransfer.files]);
-    };
-    const onOver = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
-    document.addEventListener("paste", onPaste);
-    document.addEventListener("drop", onDrop);
-    document.addEventListener("dragover", onOver);
-    return () => {
-      document.removeEventListener("paste", onPaste);
-      document.removeEventListener("drop", onDrop);
-      document.removeEventListener("dragover", onOver);
-    };
-  });
-
   function textNote() {
     const n: Note = { id: uid(), workspaceId: S.current, kind: "text", label: "", transcript: "", bullets: [], tags: [], marks: [], author: S.settings.author, created: Date.now() };
     update((s) => { s.notes.push(n); });
@@ -524,20 +503,21 @@ function NotesTab({
         ) : (
           <>
             <button className="icon-btn" onClick={textNote} aria-label="text note"><PlusIcon /></button>
-            <button className="icon-btn" onClick={() => fileRef.current?.click()} aria-label="import voice memo"><UploadIcon /></button>
+            <label className="icon-btn journal-file" aria-label="add files">
+              <UploadIcon />
+              <input
+                type="file" multiple
+                onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; onFiles(f); }}
+              />
+            </label>
           </>
         )}
-        <input
-          ref={fileRef} type="file" hidden multiple
-          accept="audio/*,.m4a,.mp3,.wav,.aac,.caf,.ogg,.opus,.webm,.flac,.aif,.aiff,.txt,.md,text/plain"
-          onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void importFiles(f); }}
-        />
       </div>
+      {status && <p className="journal-status journal-notes-status keep-case" role="status">{status}</p>}
 
       <input className="text-field keep-case journal-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="search notes" />
       <div className="journal-chips">
-        <button className="journal-chip" aria-pressed={!all} onClick={() => setAll(false)}>{S.workspaces.find((w) => w.id === S.current)?.name}</button>
-        <button className="journal-chip" aria-pressed={all} onClick={() => setAll(true)}>all</button>
+        <button className="journal-chip" aria-pressed={all} onClick={() => setAll((x) => !x)}>all</button>
         {allTags.map((t) => (
           <button key={t} className="journal-chip" aria-pressed={tags.includes(t)} onClick={() => setTags((x) => (x.includes(t) ? x.filter((y) => y !== t) : [...x, t]))}>{t}</button>
         ))}
@@ -547,7 +527,7 @@ function NotesTab({
         {notes.map((n) => (
           <li key={n.id} className="blog-article-card journal-note">
             <button className="journal-note-head" onClick={() => onOpen(n.id)}>
-              <span className="blog-article-title keep-case">{n.label}</span>
+              <span className="blog-article-title keep-case">{n.label || clip(n.transcript, 8)}</span>
               <span className="blog-article-meta">{fmtTime(n.created)}{n.duration ? ` · ${fmtSec(n.duration)}` : ""}</span>
             </button>
             {n.bullets.length > 0 && (
@@ -604,9 +584,12 @@ function NoteSheet({ S, id, update, onClose }: { S: JournalState; id: string; up
     update((s) => {
       const x = s.notes.find((y) => y.id === id);
       if (!x) return;
-      x.label = label.trim();
+      const t = text.trim();
       x.bullets = bullets.split("\n").map((b) => b.replace(/^[-*•]\s*/, "").trim()).filter(Boolean);
+      if (!x.bullets.length && t) x.bullets = suggestBullets(t);
+      x.label = label.trim() || (t ? clip(t, 5).replace(/…$/, "") : "");
       x.transcript = text;
+      if (x.kind === "text" && !x.label && !t && !x.bullets.length) s.notes = s.notes.filter((y) => y.id !== id);
       x.tags = splitTags(tags);
       x.workspaceId = wsId;
     });
@@ -748,8 +731,9 @@ function SettingsSheet({ S, update, onClose, setStatus }: { S: JournalState; upd
         <input className="text-field" type="password" autoComplete="off" value={f.token} onChange={(e) => setF({ ...f, token: e.target.value.trim() })} />
         <div className="journal-row" style={{ marginTop: 18 }}>
           <button className="secondary-btn" onClick={backup}>backup</button>
-          <label className="secondary-btn journal-file">restore<input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} /></label>
+          <label className="secondary-btn journal-file">restore<input type="file" accept="application/json,.json" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) restore(f); }} /></label>
         </div>
+        <p className="journal-build">{BUILD}</p>
       </div>
     </Sheet>
   );
