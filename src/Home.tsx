@@ -20,9 +20,36 @@ export function Home({
   onEnterAudiobook: () => void;
 }) {
   const [showBookmarks, setShowBookmarks] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+
+  // Reading order of the honeycomb (left, right, left, ...). `archived` is set here in code only:
+  // archived modules leave the home screen and wait in the menu's archive, still openable.
+  const orbs: Orb[] = [
+    { key: "m", label: "m", cls: "orb-m", open: onEnterWorkout, archived: true },
+    { key: "td", label: "td", cls: "orb-td", open: onEnterTd, archived: true },
+    { key: "n", label: "n", cls: "orb-n", open: onEnterNutrition },
+    { key: "d", label: "d", cls: "orb-bd", open: onEnterBetterD, archived: true },
+    { key: "w", label: "w", cls: "orb-blog", open: onEnterBlog },
+    { key: "a", label: "a", cls: "orb-ab", open: onEnterAudiobook },
+  ];
 
   if (showBookmarks) {
     return <BookmarkedArtPage onBack={() => setShowBookmarks(false)} />;
+  }
+  if (showArchive) {
+    return (
+      <div className="app-shell home-archive">
+        <button className="back-btn" onClick={() => setShowArchive(false)} aria-label="back to home">
+          ‹ home
+        </button>
+        <main className="app-main">
+          <div className="page">
+            <h1 className="home-archive-title">archive</h1>
+            <OrbGrid orbs={orbs.filter((o) => o.archived)} />
+          </div>
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -31,34 +58,36 @@ export function Home({
         <ArtworkPanel seed={`home-${todayISO()}`} variant="hero" minHeight="100%" />
       </div>
       <div className="home-scrim" />
-      <HomeMenu onBookmarkedArt={() => setShowBookmarks(true)} />
+      <HomeMenu onBookmarkedArt={() => setShowBookmarks(true)} onArchive={() => setShowArchive(true)} />
       <div className="home-content">
         <h1 className="home-title">the right tracking app</h1>
-        <div className="orb-grid">
-          <div className="orb-col">
-            <button className="orb orb-m" onClick={onEnterWorkout}>
-              <span className="orb-label">m</span>
-            </button>
-            <button className="orb orb-n" onClick={onEnterNutrition}>
-              <span className="orb-label">n</span>
-            </button>
-            <button className="orb orb-blog" onClick={onEnterBlog}>
-              <span className="orb-label">f</span>
-            </button>
-          </div>
-          <div className="orb-col orb-col-offset">
-            <button className="orb orb-td" onClick={onEnterTd}>
-              <span className="orb-label">td</span>
-            </button>
-            <button className="orb orb-bd" onClick={onEnterBetterD}>
-              <span className="orb-label">d</span>
-            </button>
-            <button className="orb orb-ab" onClick={onEnterAudiobook}>
-              <span className="orb-label">a</span>
-            </button>
-          </div>
-        </div>
+        <OrbGrid orbs={orbs.filter((o) => !o.archived)} />
       </div>
+    </div>
+  );
+}
+
+interface Orb {
+  key: string;
+  label: string;
+  cls: string;
+  open: () => void;
+  archived?: boolean;
+}
+
+function OrbGrid({ orbs }: { orbs: Orb[] }) {
+  const col = (side: number) =>
+    orbs
+      .filter((_, i) => i % 2 === side)
+      .map((o) => (
+        <button key={o.key} className={`orb ${o.cls}`} onClick={o.open}>
+          <span className="orb-label">{o.label}</span>
+        </button>
+      ));
+  return (
+    <div className="orb-grid">
+      <div className="orb-col">{col(0)}</div>
+      <div className="orb-col orb-col-offset">{col(1)}</div>
     </div>
   );
 }
