@@ -109,11 +109,19 @@ def main():
     )
 
     result = {
-        "config_path": config_path,
-        "base_checkpoint_path": checkpoint_path,  # the ORIGINAL pretrained XTTS checkpoint, not the fine-tuned one
-        "vocab_path": vocab_path,
-        "trainer_output_path": trainer_out_path,  # the fine-tuned checkpoint (best_model.pth) lives under here
-        "speaker_reference_wav": speaker_ref,
+        # str() on every path -- trainer.output_path (the source of
+        # trainer_out_path) is a pathlib.Path, not a plain string, and
+        # json.dump has no default encoder for that. Confirmed in
+        # idiap/coqui-ai-Trainer's trainer.py: `self.output_path =
+        # Path(output_path)`. This crashed the original version of this
+        # script AFTER a full successful training run, losing nothing but
+        # this one bookkeeping file -- see reconstruct_train_result.py for
+        # the one-off recovery this needed the one time it happened.
+        "config_path": str(config_path),
+        "base_checkpoint_path": str(checkpoint_path),  # the ORIGINAL pretrained XTTS checkpoint, not the fine-tuned one
+        "vocab_path": str(vocab_path),
+        "trainer_output_path": str(trainer_out_path),  # the fine-tuned checkpoint (best_model.pth) lives under here
+        "speaker_reference_wav": str(speaker_ref),
         "language": args.language,
         "num_epochs": args.num_epochs,
     }
