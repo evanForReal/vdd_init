@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Home } from "./Home";
 import { WorkoutApp } from "./WorkoutApp";
 import { NutritionApp } from "./nutrition/NutritionApp";
@@ -6,35 +5,34 @@ import { TdApp } from "./td/TdApp";
 import { BetterDApp } from "./betterd/BetterDApp";
 import { JournalApp } from "./journal/JournalApp";
 import { AudiobookApp } from "./audiobook/AudiobookApp";
+import { go, useRoute } from "./desktop/env";
 import { BookmarksProvider } from "./context/BookmarksContext";
 
-type Mode = "home" | "workout" | "nutrition" | "td" | "betterd" | "blog" | "audiobook";
-
 export default function App() {
-  const [mode, setMode] = useState<Mode>("home");
+  const mode = useRoute().split("/")[0];
 
   return (
     <BookmarksProvider>
       {mode === "workout" ? (
-        <WorkoutApp onBack={() => setMode("home")} />
+        <WorkoutApp onBack={() => go("")} />
       ) : mode === "nutrition" ? (
-        <NutritionApp onBack={() => setMode("home")} />
+        <NutritionApp onBack={() => go("")} />
       ) : mode === "td" ? (
-        <TdApp onBack={() => setMode("home")} />
+        <TdApp onBack={() => go("")} />
       ) : mode === "betterd" ? (
-        <BetterDApp onBack={() => setMode("home")} />
-      ) : mode === "blog" ? (
-        <JournalApp onBack={() => setMode("home")} />
+        <BetterDApp onBack={() => go("")} />
+      ) : mode === "journal" ? (
+        <JournalApp onBack={() => go("")} />
       ) : mode === "audiobook" ? (
-        <AudiobookApp onBack={() => setMode("home")} />
+        <AudiobookApp onBack={() => go("")} />
       ) : (
         <Home
-          onEnterWorkout={() => setMode("workout")}
-          onEnterNutrition={() => setMode("nutrition")}
-          onEnterTd={() => setMode("td")}
-          onEnterBetterD={() => setMode("betterd")}
-          onEnterBlog={() => setMode("blog")}
-          onEnterAudiobook={() => setMode("audiobook")}
+          onEnterWorkout={() => go("workout")}
+          onEnterNutrition={() => go("nutrition")}
+          onEnterTd={() => go("td")}
+          onEnterBetterD={() => go("betterd")}
+          onEnterBlog={() => go("journal")}
+          onEnterAudiobook={() => go("audiobook")}
         />
       )}
     </BookmarksProvider>

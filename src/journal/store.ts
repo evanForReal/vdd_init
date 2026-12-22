@@ -29,6 +29,8 @@ export interface Draft {
   updated: number;
   publishedPath?: string;
   publishedDate?: string;
+  /** front matter this editor has no field for, carried through export and publish */
+  extra?: Record<string, string | boolean | string[]>;
 }
 
 export interface Comment {

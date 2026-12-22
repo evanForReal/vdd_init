@@ -10,7 +10,7 @@ const AUDIO_EXT: Record<string, string> = {
 };
 const TEXT_EXT = new Set(["txt", "text", "md", "markdown", "rtf", "html", "htm", "srt", "vtt", "csv", "tsv", "json", "org", "tex"]);
 
-const ext = (f: File) => (/\.([^.]+)$/.exec(f.name)?.[1] ?? "").toLowerCase();
+export const ext = (f: File) => (/\.([^.]+)$/.exec(f.name)?.[1] ?? "").toLowerCase();
 export const baseName = (f: File) => f.name.replace(/\.[^.]+$/, "") || f.name;
 
 function isAudio(f: File) {

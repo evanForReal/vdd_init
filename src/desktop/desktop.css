@@ -1,0 +1,125 @@
+/* The Mac layout. Every class here is rendered only when useDesktop() is true. */
+
+.desk-fill { position: absolute; inset: 0; }
+.desk-painting { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.desk-empty { font-family: var(--serif); font-style: italic; color: var(--text-dim); margin: 0; }
+
+/* ---------- home ---------- */
+.desk-home { position: relative; height: 100dvh; overflow: hidden auto; background: var(--bg); }
+.desk-home button { font: inherit; color: inherit; cursor: pointer; }
+
+.desk-nav { position: absolute; top: 30px; right: clamp(40px, 6vw, 96px); z-index: 5; display: flex; gap: 30px; }
+.desk-nav button { background: none; border: 0; padding: 6px 0; font-size: 14px; color: var(--text); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6); background: linear-gradient(currentColor, currentColor) left 100% / 0 1px no-repeat; transition: background-size 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.desk-nav button:hover { background-size: 100% 1px; }
+
+.desk-hero { position: relative; height: 100dvh; min-height: 620px; overflow: hidden; }
+.desk-hero-back { position: absolute; inset: -28px; }
+.desk-hero-scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(21, 18, 15, 0.5), rgba(21, 18, 15, 0.12) 38%, rgba(21, 18, 15, 0.78)), linear-gradient(90deg, rgba(21, 18, 15, 0.6), transparent 55%); }
+.desk-hero-front { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; align-items: center; padding: 0 clamp(40px, 6vw, 96px); }
+.desk-hero h1 { margin: 0; max-width: 7.5em; font-family: var(--serif); font-size: clamp(46px, 5.6vw, 92px); font-weight: 500; line-height: 1.02; letter-spacing: -0.025em; color: var(--text); text-shadow: 0 4px 40px rgba(0, 0, 0, 0.45); }
+
+.desk-field { position: relative; align-self: stretch; margin: 80px 0 70px; }
+.desk-orb { position: absolute; left: 0; top: 0; width: clamp(138px, 12.5vw, 196px); height: clamp(138px, 12.5vw, 196px); flex-direction: column; touch-action: none; user-select: none; will-change: transform; }
+.desk-home .desk-orb { cursor: grab; }
+.desk-home .desk-orb:active { cursor: grabbing; }
+.desk-orb .orb-label { font-size: 34px; line-height: 1; }
+.desk-orb-name { font-size: 12px; margin-top: 8px; color: var(--text); opacity: 0.72; transition: opacity 0.25s; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); }
+.desk-orb:hover .desk-orb-name { opacity: 1; }
+.desk-orb:focus-visible, .desk-home button:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 4px; }
+
+.desk-credit { position: absolute; left: clamp(40px, 6vw, 96px); right: clamp(40px, 6vw, 96px); bottom: 30px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 12px; color: var(--text); }
+.desk-credit button { background: none; border: 0; padding: 0; text-align: left; }
+.desk-credit em { display: block; font-family: var(--serif); font-size: 15px; margin-bottom: 3px; }
+.desk-credit span { opacity: 0.75; }
+.desk-credit label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.desk-credit input { accent-color: var(--accent); margin: 0; }
+
+/* the paper slides up over the slower painting */
+.desk-paper.blog-shell { z-index: 2; padding: 110px clamp(40px, 6vw, 96px) 120px; box-shadow: 0 -30px 80px rgba(0, 0, 0, 0.45); }
+.desk-paper.blog-shell::after { position: absolute; }
+.desk-inner { max-width: 1240px; margin: 0 auto; }
+.desk-section-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 40px; }
+.desk-section-head h2 { margin: 0; font-family: var(--serif); font-size: clamp(36px, 3.6vw, 54px); font-weight: 400; font-style: italic; letter-spacing: -0.015em; }
+.desk-home .journal-pill-strong { color: #f2ecdd; padding: 10px 22px; font-size: 14px; }
+.desk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+
+.desk-card { display: flex; flex-direction: column; align-items: flex-start; width: 100%; height: 100%; min-height: 190px; padding: 26px; text-align: left; color: var(--text); background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 6px; box-shadow: var(--shadow-lift); cursor: pointer; font-family: inherit; }
+.desk-card-draft { background: transparent; border: 1px dashed var(--border); box-shadow: none; }
+.desk-card strong { font-family: var(--serif); font-size: 22px; font-weight: 600; line-height: 1.22; text-transform: none; }
+.desk-card p { margin: 10px 0 18px; font-family: var(--serif); font-size: 15px; line-height: 1.5; color: var(--text-dim); text-transform: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.desk-card small, .desk-card .journal-meta { margin-top: auto; font-size: 12px; color: var(--text-dim); }
+
+.desk-wall { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; max-width: 1400px; margin: 0 auto; padding: 230px clamp(40px, 6vw, 96px); }
+.desk-col { display: flex; flex-direction: column; gap: 32px; }
+.desk-piece { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 3px; overflow: hidden; background: var(--surface); box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.8); }
+.desk-piece span { position: absolute; inset: auto 0 0; padding: 50px 18px 16px; text-align: left; font-size: 12px; color: #f3ece0; background: linear-gradient(transparent, rgba(12, 10, 8, 0.85)); opacity: 0; transition: opacity 0.3s; }
+.desk-piece em { display: block; font-family: var(--serif); font-size: 16px; margin-bottom: 3px; }
+.desk-piece:hover span, .desk-piece:focus-visible span { opacity: 1; }
+
+/* ---------- dialogs ---------- */
+.sheet-overlay.desk-dialog-overlay { position: fixed; z-index: 50; align-items: center; justify-content: center; background: rgba(20, 16, 12, 0.42); backdrop-filter: blur(6px); }
+.desk-dialog { width: min(600px, 90vw); max-height: 84dvh; overflow-y: auto; padding: 14px 30px 30px; background: var(--bg-soft); color: var(--text); border: 1px solid var(--border-soft); border-radius: 14px; box-shadow: 0 40px 100px -20px rgba(0, 0, 0, 0.55); }
+
+/* ---------- journal ---------- */
+.journal-desk { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+.journal-desk button, .journal-desk select { cursor: pointer; }
+.journal-desk .journal-backdrop { position: absolute; inset: -30px; z-index: 0; opacity: 0.17; pointer-events: none; filter: grayscale(0.7) sepia(0.2) contrast(1.05); mix-blend-mode: multiply; -webkit-mask-image: linear-gradient(100deg, transparent 12%, #000 90%); mask-image: linear-gradient(100deg, transparent 12%, #000 90%); }
+.journal-desk .journal-drop { position: fixed; inset: 14px; z-index: 60; }
+.journal-drop { position: fixed; inset: 10px; z-index: 60; display: grid; place-items: center; pointer-events: none; border: 2px dashed var(--accent); border-radius: 16px; background: rgba(228, 221, 206, 0.86); font-family: var(--serif); font-style: italic; font-size: 26px; color: var(--accent-strong); }
+.blog-shell > .journal-drop { position: fixed; z-index: 60; }
+
+.journal-side { display: flex; flex-direction: column; min-height: 0; padding: 26px 16px 20px; border-right: 1px solid var(--border-soft); background: rgba(221, 212, 192, 0.72); }
+.journal-side button, .journal-side label { position: relative; display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 8px; background: none; text-align: left; font: inherit; font-size: 14px; color: var(--text-dim); }
+.journal-side button:hover, .journal-side label:hover { color: var(--text); }
+.journal-side-home { margin-bottom: 22px; }
+.journal-side nav button { font-family: var(--serif); font-size: 19px; padding: 9px 12px; }
+.journal-side nav button > span:last-child { position: relative; }
+.journal-side [aria-current="page"], .journal-side [aria-current="true"] { color: var(--text); }
+.journal-side-pill { position: absolute; inset: 0; border-radius: 8px; background: var(--surface-2); box-shadow: var(--shadow-lift); }
+.journal-side h2, .journal-rail h2 { margin: 28px 12px 8px; font-size: 12px; font-weight: 600; color: var(--text-dim); }
+.journal-side-list { flex: 1; min-height: 60px; overflow-y: auto; }
+.journal-side-list button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.journal-side-list [aria-current="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+.journal-side-foot { padding-top: 12px; border-top: 1px solid var(--border-soft); }
+.journal-side label.journal-side-upload { overflow: hidden; }
+.journal-file:focus-within { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+
+.journal-desk .app-main { min-width: 0; min-height: 0; padding: 0; }
+.journal-desk .page { width: 100%; max-width: 1180px; margin: 0 auto; padding: 56px 48px 60px; }
+.journal-desk .journal-title { font-size: 46px; letter-spacing: -0.015em; margin-bottom: 34px; }
+.journal-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 26px; }
+.journal-cover-art { display: block; align-self: stretch; height: 170px; margin: -26px -26px 22px; overflow: hidden; border-radius: 5px 5px 0 0; }
+.journal-cover-art .desk-painting, .journal-reader-art .desk-painting { filter: grayscale(0.85) sepia(0.15) saturate(1.4) hue-rotate(175deg) contrast(1.05); }
+
+.journal-reader { position: relative; height: 100%; overflow-y: auto; }
+.journal-progress { position: sticky; top: 0; z-index: 4; height: 3px; margin-bottom: -3px; background: var(--accent); transform-origin: 0 50%; }
+.journal-reader-back { position: sticky; top: 0; z-index: 4; height: 0; }
+.journal-reader-back button { position: absolute; top: 22px; left: 26px; box-shadow: var(--shadow-lift); }
+.journal-reader-art { position: relative; height: 58vh; overflow: hidden; }
+.journal-reader article { position: relative; z-index: 2; width: min(780px, 88%); margin: -110px auto 90px; padding: 58px 64px 72px; background: var(--surface-2); border-radius: 4px; box-shadow: 0 30px 80px -34px rgba(40, 30, 20, 0.55); }
+.journal-reader article.bare { margin-top: 90px; }
+.journal-reader .journal-post-title { font-size: clamp(34px, 3.4vw, 50px); line-height: 1.08; letter-spacing: -0.02em; margin-bottom: 14px; }
+.journal-reader .prose { font-size: 19px; line-height: 1.7; margin-top: 34px; }
+
+.journal-studio { display: grid; grid-template-columns: minmax(0, 1fr) 290px; height: 100%; }
+.journal-studio .journal-write { max-width: 860px; min-height: 0; height: 100%; padding: 44px 48px 24px; gap: 12px; }
+.journal-studio .journal-input-title { font-size: 40px; letter-spacing: -0.02em; padding-bottom: 10px; }
+.journal-studio .journal-body, .journal-studio .journal-preview { flex: 1; min-height: 0; overflow-y: auto; padding: 34px 40px; font-size: 18px; line-height: 1.7; border-color: var(--border-soft); background: var(--surface-2); }
+.journal-rail { min-height: 0; overflow-y: auto; padding: 16px 20px 30px 8px; }
+.journal-rail h2 { margin-left: 0; }
+.journal-rail .journal-comments { margin-top: 0; }
+.journal-rail-note { padding: 12px 0; border-top: 1px solid var(--border-soft); }
+.journal-rail-note button { display: block; width: 100%; padding: 4px 0; border: 0; background: none; text-align: left; font-family: var(--serif); font-size: 15px; font-weight: 600; color: var(--text); }
+.journal-rail-note .journal-rail-bullet { padding: 5px 8px; border-radius: 6px; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1.4; color: var(--text-dim); transition: transform 0.35s cubic-bezier(0.2, 1.6, 0.4, 1), background 0.2s; }
+.journal-rail-note .journal-rail-bullet:hover { background: var(--accent-soft); color: var(--text); transform: translateX(-5px); }
+
+.journal-desk .journal-notes { display: block; columns: 300px; column-gap: 20px; }
+.journal-desk .journal-note { break-inside: avoid; margin-bottom: 20px; transition: transform 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.journal-desk .journal-note:hover { transform: translateY(-4px); }
+@media (max-width: 1180px) {
+  .journal-studio { grid-template-columns: minmax(0, 1fr) 230px; }
+  .journal-studio .journal-write { padding-inline: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-nav button, .journal-rail-note .journal-rail-bullet, .journal-desk .journal-note { transition: none; }
+}

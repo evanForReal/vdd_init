@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ArtworkPanel } from "./components/ArtworkPanel";
 import { HomeMenu } from "./components/HomeMenu";
 import { BookmarkedArtPage } from "./components/BookmarkedArtPage";
+import { DesktopHome } from "./desktop/DesktopHome";
+import { useDesktop } from "./desktop/env";
 import { todayISO } from "./utils/date";
 
 export function Home({
@@ -19,18 +21,19 @@ export function Home({
   onEnterBlog: () => void;
   onEnterAudiobook: () => void;
 }) {
+  const desktop = useDesktop();
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
 
   // Reading order of the honeycomb (left, right, left, ...). `archived` is set here in code only:
   // archived modules leave the home screen and wait in the menu's archive, still openable.
   const orbs: Orb[] = [
-    { key: "m", label: "m", cls: "orb-m", open: onEnterWorkout, archived: true },
-    { key: "td", label: "td", cls: "orb-td", open: onEnterTd, archived: true },
-    { key: "n", label: "n", cls: "orb-n", open: onEnterNutrition },
-    { key: "d", label: "d", cls: "orb-bd", open: onEnterBetterD, archived: true },
-    { key: "w", label: "w", cls: "orb-blog", open: onEnterBlog },
-    { key: "a", label: "a", cls: "orb-ab", open: onEnterAudiobook },
+    { key: "m", label: "m", name: "workouts", cls: "orb-m", open: onEnterWorkout, archived: true },
+    { key: "td", label: "td", name: "to do", cls: "orb-td", open: onEnterTd, archived: true },
+    { key: "n", label: "n", name: "nutrition", cls: "orb-n", open: onEnterNutrition },
+    { key: "d", label: "d", name: "languages", cls: "orb-bd", open: onEnterBetterD, archived: true },
+    { key: "w", label: "w", name: "writing", cls: "orb-blog", open: onEnterBlog },
+    { key: "a", label: "a", name: "audiobooks", cls: "orb-ab", open: onEnterAudiobook },
   ];
 
   if (showBookmarks) {
@@ -52,6 +55,10 @@ export function Home({
     );
   }
 
+  if (desktop) {
+    return <DesktopHome orbs={orbs.filter((o) => !o.archived)} onBookmarks={() => setShowBookmarks(true)} onArchive={() => setShowArchive(true)} />;
+  }
+
   return (
     <div className="home-shell">
       <div className="home-art-backdrop">
@@ -70,6 +77,7 @@ export function Home({
 interface Orb {
   key: string;
   label: string;
+  name: string;
   cls: string;
   open: () => void;
   archived?: boolean;

@@ -4121,3 +4121,7 @@ body.sheet-open .app-main {
 .journal-rec.orb { box-shadow: 0 16px 34px -18px rgba(40, 34, 26, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 12px 22px -12px rgba(255, 255, 255, 0.45), inset 0 -14px 24px -14px rgba(40, 34, 26, 0.22); }
 .home-archive-title { font-family: var(--serif); font-size: 22px; font-weight: 600; color: var(--text); margin: 0 0 28px; }
 .home-archive .orb-grid { padding-left: 16px; }
+/* phone: the write bar is full, so its status takes a line above the buttons */
+.app-shell .journal-bar { flex-wrap: wrap; }
+.app-shell .journal-bar .journal-status { order: -1; flex: 0 0 100%; }
+.app-shell .journal-bar .journal-status:empty { display: none; }

@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { motion, useScroll, useTransform } from "framer-motion";
 import "katex/dist/katex.min.css";
 import { render, serialize, slugify } from "../../shared/render.mjs";
 import { Sheet } from "../components/Sheet";
 import { MenuIcon, MicIcon, PlusIcon } from "../nutrition/components/Icons";
 import { POSTS, type Post } from "./posts";
 import { JournalArt } from "./JournalArt";
+import { ARTWORKS, pickArtwork } from "../data/artworks";
+import { go, useDesktop, useRoute, useStill } from "../desktop/env";
+import { Drift, Painting, Tilt, usePointer } from "../desktop/motion";
 import { importFiles } from "./importer";
+import { isMarkdown, readMarkdown } from "./upload";
 import { pullInbox, removeFromInbox } from "./inbox";
 import { BUILD } from "../version";
 import {
@@ -42,14 +47,26 @@ const ArrowIcon = () => (
 
 export function JournalApp({ onBack }: { onBack: () => void }) {
   const [S, setS] = useState<JournalState>(load);
-  const [tab, setTab] = useState<Tab>("read");
-  const [reading, setReading] = useState<Post | null>(null);
+  const desktop = useDesktop();
+  const [, seg, slug] = useRoute().split("/");
+  const tab: Tab = seg === "write" || seg === "notes" ? seg : "read";
+  const reading = tab === "read" && slug ? POSTS.find((p) => p.slug === slug) ?? null : null;
+  // imports finish late; they must not pull someone back who has already left the journal
+  const setTab = (t: Tab) => { if (/^#\/?journal/.test(location.hash)) go(`journal/${t}`); };
+  const setReading = (p: Post | null) => go(p ? `journal/read/${p.slug}` : "journal/read");
+  const [dropping, setDropping] = useState(false);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [status, setStatus] = useState("");
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<[number, number] | null>(null);
 
-  useEffect(() => save(S), [S]);
+  useEffect(() => {
+    try {
+      save(S);
+    } catch {
+      setStatus("failed to save: browser storage is full");
+    }
+  }, [S]);
   useEffect(() => {
     if (!status) return;
     const t = setTimeout(() => setStatus(""), status.includes("can't") || status.includes("failed") ? 7000 : 3000);
@@ -67,6 +84,8 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   const draft: Draft = S.drafts.find((d) => d.workspaceId === ws.id) ?? {
     id: `d-${ws.id}`, workspaceId: ws.id, title: "", kind: "post", summary: "", tags: [], body: "", author: S.settings.author, updated: 0,
   };
+  // a caret position belongs to the draft it was left in
+  useEffect(() => { caret.current = null; }, [ws.id]);
   const setDraft = (patch: Partial<Draft>) =>
     update((s) => {
       let d = s.drafts.find((x) => x.workspaceId === ws.id);
@@ -92,8 +111,43 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
       busy.current = false;
     }
   }
-  const addRef = useRef(addFiles);
-  addRef.current = addFiles;
+
+  // Markdown becomes drafts, one workspace each; the first fills the current draft if that is empty.
+  async function uploadMd(files: File[]) {
+    if (!files.length) return;
+    try {
+      const { drafts, skipped } = await readMarkdown(files);
+      const made = drafts.map((d) => ({ d, id: uid(), wsId: uid() }));
+      if (made.length) {
+        caret.current = null;
+        update((s) => {
+          for (const { d, id, wsId } of made) {
+            const old = s.drafts.find((x) => x.workspaceId === s.current);
+            if (d === drafts[0] && !old?.title.trim() && !old?.body.trim()) {
+              s.drafts = s.drafts.filter((x) => x !== old);
+              s.drafts.push({ ...d, id: old?.id ?? `d-${s.current}`, workspaceId: s.current, author: s.settings.author });
+              continue;
+            }
+            s.workspaces.push({ id: wsId, name: d.title, created: Date.now() });
+            s.drafts.push({ ...d, id, workspaceId: wsId, author: s.settings.author });
+            if (d === drafts[0]) s.current = wsId;
+          }
+        });
+        setTab("write");
+      }
+      setStatus([made.length ? `uploaded ${made.length}` : "", skipped.length ? `can't upload ${skipped.join(", ")}` : ""].filter(Boolean).join(" · "));
+    } catch (e) {
+      setStatus(`upload failed: ${(e as Error).message}`);
+    }
+  }
+
+  // Dropped or pasted: markdown goes to drafts, except on the notes tab, where everything is a note.
+  function receive(files: File[]) {
+    if (tab !== "notes" && files.length && files.every(isMarkdown)) return uploadMd(files);
+    return addFiles(files);
+  }
+  const addRef = useRef(receive);
+  addRef.current = receive;
 
   // Voice Memos inbox: pulled on open, on return to the app, and from the add menu.
   const live = useRef(S);
@@ -156,16 +210,26 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
       e.preventDefault();
       void addRef.current([new File([t], "pasted.txt", { type: "text/plain" })]);
     };
+    let leave = 0;
     const onDrop = (e: DragEvent) => {
+      clearTimeout(leave);
+      setDropping(false);
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
       void addRef.current([...e.dataTransfer.files]);
     };
-    const onOver = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); };
+    const onOver = (e: DragEvent) => { 
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setDropping(true);
+      clearTimeout(leave);
+      leave = window.setTimeout(() => setDropping(false), 250); // dragover repeats while the file hovers
+    };
     document.addEventListener("paste", onPaste);
     document.addEventListener("drop", onDrop);
     document.addEventListener("dragover", onOver);
     return () => {
+      clearTimeout(leave);
       document.removeEventListener("paste", onPaste);
       document.removeEventListener("drop", onDrop);
       document.removeEventListener("dragover", onOver);
@@ -175,7 +239,7 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   function insert(text: string) {
     const el = bodyRef.current;
     const v = draft.body;
-    const [s, e] = caret.current ?? (el ? [el.selectionStart, el.selectionEnd] : [v.length, v.length]);
+    const [s, e] = caret.current ?? (el && el === document.activeElement ? [el.selectionStart, el.selectionEnd] : [v.length, v.length]);
     const pad = v.slice(0, s) && !v.slice(0, s).endsWith("\n") ? "\n" : "";
     setDraft({ body: v.slice(0, s) + pad + text + v.slice(e) });
     caret.current = [s + pad.length + text.length, s + pad.length + text.length];
@@ -184,11 +248,39 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="app-shell blog-shell journal">
-      <button className="back-btn" onClick={reading ? () => setReading(null) : onBack}>
+    <div className={`${desktop ? "journal-desk" : "app-shell"} blog-shell journal`}>
+      {desktop && <Backdrop seed={ws.id} />}
+      {dropping && <div className="journal-drop">{tab === "notes" ? "add to notes" : "drop .md to open as a draft"}</div>}
+      {desktop && (
+        <aside className="journal-side">
+          <button className="journal-side-home" onClick={onBack}>‹ home</button>
+          <nav>
+            {(["read", "write", "notes"] as Tab[]).map((t) => (
+              <button key={t} aria-current={tab === t ? "page" : undefined} onClick={() => setTab(t)}>
+                {tab === t && <motion.span layoutId="journal-side-pill" className="journal-side-pill" transition={{ type: "spring", stiffness: 420, damping: 30 }} />}
+                <span>{t}</span>
+              </button>
+            ))}
+          </nav>
+          <h2>workspaces</h2>
+          <div className="journal-side-list">
+            {S.workspaces.map((w) => (
+              <button key={w.id} className="keep-case" aria-current={w.id === S.current} onClick={() => { update((s) => { s.current = w.id; }); if (tab === "read") setTab("write"); }}>
+                {w.name}
+              </button>
+            ))}
+          </div>
+          <div className="journal-side-foot">
+            <button onClick={() => setSheet({ kind: "workspaces" })}>new or rename</button>
+            <MdUpload className="journal-side-upload" onFiles={uploadMd}>upload .md</MdUpload>
+            <button onClick={() => setSheet({ kind: "settings" })}>settings</button>
+          </div>
+        </aside>
+      )}
+      {!desktop && <button className="back-btn" onClick={reading ? () => setReading(null) : onBack}>
         ‹ {reading ? "read" : "home"}
-      </button>
-      <div className="journal-top">
+      </button>}
+      {!desktop && <div className="journal-top">
         {tab !== "read" && (
           <button className="journal-ws" onClick={() => setSheet({ kind: "workspaces" })}>
             {ws.name}
@@ -198,10 +290,10 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
         <button className="icon-btn" aria-label="settings" onClick={() => setSheet({ kind: "settings" })}>
           <MenuIcon />
         </button>
-      </div>
+      </div>}
 
       <main className="app-main">
-        {tab === "read" && (reading ? <Reader post={reading} /> : <ReadList onOpen={setReading} />)}
+        {tab === "read" && (reading ? <Reader key={reading.slug} post={reading} onBack={() => setReading(null)} /> : <ReadList onOpen={setReading} />)}
         {tab === "write" && (
           <WriteTab
             S={S}
@@ -213,18 +305,21 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
             setStatus={setStatus}
             onComment={(quote, at) => setSheet({ kind: "comment", quote, at })}
             update={update}
+            onUpload={uploadMd}
+            onInsert={insert}
+            onNote={(id) => setSheet({ kind: "note", id })}
           />
         )}
         {tab === "notes" && <NotesTab S={S} update={update} onOpen={(id) => setSheet({ kind: "note", id })} onInsert={insert} setStatus={setStatus} status={status} onFiles={addFiles} onVoiceMemos={voiceMemos} />}
       </main>
 
-      <nav className="bottom-nav">
+      {!desktop && <nav className="bottom-nav">
         {(["read", "write", "notes"] as Tab[]).map((t) => (
-          <button key={t} className={`nav-btn ${tab === t ? "active" : ""}`} onClick={() => { setTab(t); if (t !== "read") setReading(null); }}>
+          <button key={t} className={`nav-btn ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>
             {t}
           </button>
         ))}
-      </nav>
+      </nav>}
 
       {sheet?.kind === "note" && <NoteSheet S={S} id={sheet.id} update={update} onClose={() => setSheet(null)} />}
       {sheet?.kind === "workspaces" && <WorkspaceSheet S={S} update={update} onClose={() => setSheet(null)} />}
@@ -247,6 +342,27 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
   );
 }
 
+// The workspace's painting, faint behind the page and moving against the pointer.
+function Backdrop({ seed }: { seed: string }) {
+  const pointer = usePointer();
+  const art = useMemo(() => pickArtwork(`desk-${seed}`, ["landscape", "abstract"]), [seed]);
+  return (
+    <div className="journal-backdrop" aria-hidden="true">
+      <Drift pointer={pointer} depth={26} className="desk-fill"><Painting art={art} /></Drift>
+    </div>
+  );
+}
+
+function MdUpload({ className, onFiles, children }: { className: string; onFiles: (files: File[]) => void; children: React.ReactNode }) {
+  return (
+    <label className={`${className} journal-file`}>
+      {children}
+      {/* no `accept`: iOS can grey out .md files under a type filter */}
+      <input type="file" multiple aria-label="upload markdown" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; onFiles(f); }} />
+    </label>
+  );
+}
+
 // ---------------- read ----------------
 function Meta({ p }: { p: Post }) {
   return (
@@ -261,6 +377,27 @@ function Meta({ p }: { p: Post }) {
 }
 
 function ReadList({ onOpen }: { onOpen: (p: Post) => void }) {
+  const desktop = useDesktop();
+  if (desktop) {
+    return (
+      <div className="page journal-library">
+        <h1 className="blog-page-title journal-title">writing</h1>
+        {!POSTS.length && <p className="desk-empty">nothing published yet</p>}
+        <div className="journal-shelf">
+          {POSTS.map((p) => (
+            <Tilt key={p.slug}>
+              <button className="desk-card journal-cover" onClick={() => onOpen(p)}>
+                {p.art !== "none" && <span className="journal-cover-art"><Painting art={postArt(p)} /></span>}
+                <strong>{p.title}</strong>
+                {p.summary && <p>{p.summary}</p>}
+                <Meta p={p} />
+              </button>
+            </Tilt>
+          ))}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="page">
       <h1 className="blog-page-title journal-title">writing</h1>
@@ -277,11 +414,15 @@ function ReadList({ onOpen }: { onOpen: (p: Post) => void }) {
   );
 }
 
-function Reader({ post }: { post: Post }) {
+const postArt = (p: Post) => ARTWORKS.find((a) => a.id === p.art) ?? pickArtwork(`post-${p.slug}`);
+
+function Reader({ post, onBack }: { post: Post; onBack: () => void }) {
+  const desktop = useDesktop();
   const html = useMemo(() => render(post.body), [post]);
   useEffect(() => {
     document.querySelector(".journal .app-main")?.scrollTo(0, 0);
   }, [post]);
+  if (desktop) return <DeskReader post={post} html={html} onBack={onBack} />;
   return (
     <article className="page">
       {post.art !== "none" && <JournalArt seed={`post-${post.slug}`} id={post.art} />}
@@ -292,9 +433,33 @@ function Reader({ post }: { post: Post }) {
   );
 }
 
+// The painting scrolls at a third of the page's speed; the title rises slightly ahead of its text.
+function DeskReader({ post, html, onBack }: { post: Post; html: string; onBack: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const still = useStill();
+  const { scrollY, scrollYProgress } = useScroll({ container: box });
+  const y = useTransform(scrollY, (v) => (still ? 0 : v * 0.66));
+  const titleY = useTransform(scrollY, (v) => (still ? 0 : Math.max(-26, v * -0.12)));
+  const bare = post.art === "none";
+  return (
+    <div className="journal-reader" ref={box}>
+      <motion.div className="journal-progress" style={{ scaleX: scrollYProgress }} />
+      <div className="journal-reader-back"><button className="journal-pill" onClick={onBack}>‹ writing</button></div>
+      {!bare && <div className="journal-reader-art"><motion.div className="desk-fill" style={{ y }}><Painting art={postArt(post)} sharp /></motion.div></div>}
+      <article className={bare ? "bare" : ""}>
+        <motion.header style={{ y: bare ? 0 : titleY }}>
+          <h1 className="journal-post-title keep-case">{post.title}</h1>
+          <Meta p={post} />
+        </motion.header>
+        <div className="prose" dangerouslySetInnerHTML={{ __html: html }} />
+      </article>
+    </div>
+  );
+}
+
 // ---------------- write ----------------
 function WriteTab({
-  S, draft, setDraft, bodyRef, caret, status, setStatus, onComment, update,
+  S, draft, setDraft, bodyRef, caret, status, setStatus, onComment, update, onUpload, onInsert, onNote,
 }: {
   S: JournalState;
   draft: Draft;
@@ -305,11 +470,15 @@ function WriteTab({
   setStatus: (s: string) => void;
   onComment: (quote: string, at: number) => void;
   update: (fn: (s: JournalState) => void) => void;
+  onUpload: (files: File[]) => void;
+  onInsert: (text: string) => void;
+  onNote: (id: string) => void;
 }) {
+  const desktop = useDesktop();
   const [view, setView] = useState<"write" | "read">("write");
   const [tagText, setTagText] = useState(draft.tags.join(", "));
   const [busy, setBusy] = useState(false);
-  useEffect(() => setTagText(draft.tags.join(", ")), [draft.workspaceId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setTagText(draft.tags.join(", ")), [draft.id, draft.tags.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = bodyRef.current;
     if (el && caret.current) {
@@ -342,9 +511,10 @@ function WriteTab({
     });
   }
 
-  const md = () =>
+  // An unpublished draft exports without a date, so any date in an uploaded file was meant.
+  const md = (date = draft.publishedDate) =>
     serialize(
-      { title: draft.title || "untitled", date: draft.publishedDate || today(), summary: draft.summary, tags: draft.tags, kind: draft.kind === "post" ? undefined : draft.kind },
+      { ...draft.extra, title: draft.title || "untitled", date, summary: draft.summary, tags: draft.tags, kind: draft.kind === "post" ? undefined : draft.kind },
       draft.body,
     );
   function exportMd() {
@@ -366,7 +536,7 @@ function WriteTab({
     try {
       const cur = await fetch(`${api}?ref=${encodeURIComponent(s.branch)}`, { headers: h });
       const sha = cur.ok ? (await cur.json()).sha : undefined;
-      const content = btoa(String.fromCharCode(...new TextEncoder().encode(md().replace(/^date: .*$/m, `date: ${date}`))));
+      const content = btoa(Array.from(new TextEncoder().encode(md(date)), (b) => String.fromCharCode(b)).join(""));
       const res = await fetch(api, { method: "PUT", headers: h, body: JSON.stringify({ message: `${sha ? "update" : "publish"}: ${draft.title}`, content, branch: s.branch, sha }) });
       if (!res.ok) throw new Error((await res.json()).message || String(res.status));
       setDraft({ publishedPath: path, publishedDate: date });
@@ -378,18 +548,33 @@ function WriteTab({
     }
   }
 
-  return (
+  const commentList = comments.length > 0 && (
+        <ul className="journal-comments">
+          {comments.map((c) => (
+            <li key={c.id} className={`journal-comment ${c.resolved ? "resolved" : ""}`}>
+              <button className="journal-quote keep-case" onClick={() => jump(c)}>“{c.quote}”</button>
+              <div className="keep-case journal-comment-text">{c.text}</div>
+              <div className="journal-comment-foot">
+                <span>{c.author} · {fmtTime(c.created)}</span>
+                <button className="text-btn" onClick={() => update((s) => { const x = s.comments.find((y) => y.id === c.id)!; x.resolved = !x.resolved; })}>{c.resolved ? "reopen" : "resolve"}</button>
+                <button className="text-btn" onClick={() => update((s) => { s.comments = s.comments.filter((y) => y.id !== c.id); })}>delete</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      );
+  const editor = (
     <div className="page journal-write">
-      <input className="journal-input-title keep-case" value={draft.title} onChange={(e) => setDraft({ title: e.target.value })} aria-label="title" />
+      <input className="journal-input-title keep-case" value={draft.title} onChange={(e) => setDraft({ title: e.target.value })} aria-label="title" placeholder={desktop ? "title" : undefined} />
       <div className="journal-row">
         <select className="text-field journal-kind" value={draft.kind} onChange={(e) => setDraft({ kind: e.target.value as Draft["kind"] })} aria-label="kind">
           <option value="post">post</option>
           <option value="script">script</option>
           <option value="note">note</option>
         </select>
-        <input className="text-field keep-case" value={tagText} onChange={(e) => setTagText(e.target.value)} onBlur={() => setDraft({ tags: splitTags(tagText) })} aria-label="tags" />
+        <input className="text-field keep-case" value={tagText} onChange={(e) => setTagText(e.target.value)} onBlur={() => setDraft({ tags: splitTags(tagText) })} aria-label="tags" placeholder={desktop ? "tags, comma separated" : undefined} />
       </div>
-      <input className="text-field keep-case journal-summary-input" value={draft.summary} onChange={(e) => setDraft({ summary: e.target.value })} aria-label="summary" />
+      <input className="text-field keep-case journal-summary-input" value={draft.summary} onChange={(e) => setDraft({ summary: e.target.value })} aria-label="summary" placeholder={desktop ? "summary" : undefined} />
       <div className="journal-seg" role="tablist">
         {(["write", "read"] as const).map((v) => (
           <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}>{v}</button>
@@ -413,24 +598,33 @@ function WriteTab({
       <div className="journal-row journal-bar">
         <button className="journal-pill" onMouseDown={(e) => e.preventDefault()} onClick={comment} disabled={view !== "write"}>comment</button>
         <span className="journal-status">{status}</span>
-        <button className="journal-pill" onClick={exportMd}>.md</button>
+        <MdUpload className="journal-pill" onFiles={onUpload}>upload</MdUpload>
+        <button className="journal-pill" onClick={exportMd}>download</button>
         <button className="journal-pill journal-pill-strong" onClick={publish} disabled={busy}>publish</button>
       </div>
-      {comments.length > 0 && (
-        <ul className="journal-comments">
-          {comments.map((c) => (
-            <li key={c.id} className={`journal-comment ${c.resolved ? "resolved" : ""}`}>
-              <button className="journal-quote keep-case" onClick={() => jump(c)}>“{c.quote}”</button>
-              <div className="keep-case journal-comment-text">{c.text}</div>
-              <div className="journal-comment-foot">
-                <span>{c.author} · {fmtTime(c.created)}</span>
-                <button className="text-btn" onClick={() => update((s) => { const x = s.comments.find((y) => y.id === c.id)!; x.resolved = !x.resolved; })}>{c.resolved ? "reopen" : "resolve"}</button>
-                <button className="text-btn" onClick={() => update((s) => { s.comments = s.comments.filter((y) => y.id !== c.id); })}>delete</button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!desktop && commentList}
+    </div>
+  );
+  if (!desktop) return editor;
+
+  const notes = S.notes.filter((n) => n.workspaceId === draft.workspaceId).sort((x, y) => y.created - x.created);
+  return (
+    <div className="journal-studio">
+      {editor}
+      <aside className="journal-rail">
+        {commentList && <h2>comments</h2>}
+        {commentList}
+        <h2>notes</h2>
+        {!notes.length && <p className="desk-empty">none in this workspace</p>}
+        {notes.map((n) => (
+          <div key={n.id} className="journal-rail-note">
+            <button className="keep-case" onClick={() => onNote(n.id)}>{n.label || clip(n.transcript, 8) || "untitled"}</button>
+            {n.bullets.map((b, i) => (
+              <button key={i} className="journal-rail-bullet keep-case" title="insert into draft" onClick={() => onInsert(`- ${b}\n`)}>{b}</button>
+            ))}
+          </div>
+        ))}
+      </aside>
     </div>
   );
 }
@@ -467,6 +661,7 @@ function NotesTab({
   onFiles: (files: File[]) => void;
   onVoiceMemos: () => void;
 }) {
+  const desktop = useDesktop();
   const [menu, setMenu] = useState(false);
   const rec = useRef<Rec | null>(null);
   const [live, setLive] = useState<{ secs: number; text: string } | null>(null);
@@ -582,7 +777,7 @@ function NotesTab({
       </div>
       {status && <p className="journal-status journal-notes-status keep-case" role="status">{status}</p>}
 
-      <input className="text-field keep-case journal-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="search notes" />
+      <input className="text-field keep-case journal-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="search notes" placeholder={desktop ? "search" : undefined} />
       <div className="journal-chips">
         <button className="journal-chip" aria-pressed={all} onClick={() => setAll((x) => !x)}>all</button>
         {allTags.map((t) => (

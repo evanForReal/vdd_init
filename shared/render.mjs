@@ -15,7 +15,14 @@ export function parse(src) {
   let body = src;
   if (m) {
     body = src.slice(m[0].length);
+    let last = "";
     for (const line of m[1].split(/\r?\n/)) {
+      // yaml block lists (`tags:` then `- a` lines), as other editors write them
+      const item = /^\s*-\s+(.+)$/.exec(line);
+      if (item && last && (meta[last] === "" || Array.isArray(meta[last]))) {
+        meta[last] = [...(meta[last] || []), item[1].trim().replace(/^["']|["']$/g, "")];
+        continue;
+      }
       const i = line.indexOf(":");
       if (i < 0) continue;
       const k = line.slice(0, i).trim();
@@ -24,6 +31,7 @@ export function parse(src) {
       else if (v === "true" || v === "false") v = v === "true";
       else v = v.replace(/^["']|["']$/g, "");
       meta[k] = v;
+      last = k;
     }
   }
   return { meta, body };
