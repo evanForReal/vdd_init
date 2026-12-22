@@ -1089,8 +1089,21 @@ body.sheet-open .app-main {
   justify-content: center;
   text-align: center;
   cursor: pointer;
-  box-shadow: 0 20px 50px -18px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.1);
+  /* Soft volume lives in the orb itself (inner light from the top left, inner shade at the
+     bottom), so it reads the same when WebKit drops the backdrop blur for a frame. */
+  box-shadow:
+    0 20px 50px -18px rgba(0, 0, 0, 0.7),
+    inset 0 1px 1px rgba(255, 255, 255, 0.14),
+    inset 0 12px 24px -12px rgba(255, 255, 255, 0.18),
+    inset 0 -16px 30px -14px rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
+  /* own compositing layer: WebKit otherwise intermittently paints backdrop-filter unblurred
+     (after the art behind it decodes, after a page transition, on scroll) */
+  isolation: isolate;
+  transform: translateZ(0);
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   outline: none;
@@ -4095,7 +4108,7 @@ body.sheet-open .app-main {
 .journal .prose a { color: var(--accent-strong); text-underline-offset: 0.18em; }
 .journal-file { display: inline-flex; align-items: center; justify-content: center; position: relative; overflow: hidden; cursor: pointer; }
 .journal-file input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
-.journal-notes-status { text-align: left; white-space: normal; margin: 0 0 10px; }
+.journal-notes-status { flex: none; text-align: left; white-space: normal; margin: 0 0 10px; }
 .journal-build { margin: 22px 0 0; font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: var(--text-faint); text-transform: none; }
 .journal-file svg { width: 18px; height: 18px; }
 .journal-add { position: relative; }
@@ -4105,3 +4118,4 @@ body.sheet-open .app-main {
 .journal-menu > * { display: block; text-align: left; padding: 11px 12px; border: 0; border-radius: 9px; background: none; color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
 .journal-menu > *:active, .journal-menu > *:hover { background: var(--accent-soft); }
 .journal-menu .journal-file { display: block; }
+.journal-rec.orb { box-shadow: 0 16px 34px -18px rgba(40, 34, 26, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 12px 22px -12px rgba(255, 255, 255, 0.45), inset 0 -14px 24px -14px rgba(40, 34, 26, 0.22); }

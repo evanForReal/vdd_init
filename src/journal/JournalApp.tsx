@@ -137,9 +137,9 @@ export function JournalApp({ onBack }: { onBack: () => void }) {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
-  async function voiceMemos() {
-    const n = await syncInbox(true);
-    if (n === 0) location.href = "voicememos://";
+  // The picker opens natively from the menu item; if a Shortcut inbox is configured, collect it too.
+  function voiceMemos() {
+    void syncInbox(false);
   }
 
   useEffect(() => {
@@ -559,7 +559,13 @@ function NotesTab({
                 <>
                   <div className="journal-menu-scrim" onClick={() => setMenu(false)} />
                   <div className="journal-menu" role="menu">
-                    <button role="menuitem" onClick={() => { setMenu(false); onVoiceMemos(); }}>voice memos</button>
+                    <label role="menuitem" className="journal-file" onClick={onVoiceMemos}>
+                      voice memos
+                      <input
+                        type="file" multiple accept="audio/*,.m4a,.qta"
+                        onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; setMenu(false); onFiles(f); }}
+                      />
+                    </label>
                     <label role="menuitem" className="journal-file">
                       files
                       <input
