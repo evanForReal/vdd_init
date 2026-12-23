@@ -124,3 +124,20 @@
 @media (prefers-reduced-motion: reduce) {
   .desk-nav button, .journal-rail-note .journal-rail-bullet, .journal-desk .journal-note { transition: none; }
 }
+
+/* ---------- check-ins ---------- */
+.checkin-desk { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 7fr) minmax(360px, 5fr); height: 100dvh; background: var(--bg); }
+.checkin-desk button { cursor: pointer; }
+.checkin-desk > header { grid-column: 1; display: flex; gap: 30px; padding: 30px clamp(40px, 6vw, 96px) 0; }
+.checkin-desk > header button { padding: 6px 0; border: 0; background: none; font-size: 14px; color: var(--text-dim); }
+.checkin-desk > header button:first-child { margin-right: auto; }
+.checkin-desk > header button:hover, .checkin-desk > header [aria-current="page"] { color: var(--text); }
+.checkin-desk > main { grid-column: 1; min-height: 0; overflow-y: auto; display: flex; }
+.checkin-desk > main .page { max-width: 760px; padding: 40px clamp(40px, 6vw, 96px) 60px; }
+.checkin-desk .checkin-write { padding-bottom: 14vh; }
+.checkin-desk .checkin-question { font-size: clamp(38px, 3.8vw, 58px); font-weight: 500; line-height: 1.08; letter-spacing: -0.02em; margin-bottom: 34px; }
+.checkin-desk #checkin-text { padding: 18px 20px; font-size: 20px; }
+.checkin-desk .checkin-write .primary-btn { align-self: flex-start; padding: 13px 40px; }
+.checkin-desk > aside { grid-area: 1 / 2 / 3 / 3; min-height: 0; overflow-y: auto; background: var(--bg-soft); border-left: 1px solid var(--border-soft); }
+.checkin-desk > aside .page { padding: 32px clamp(28px, 3vw, 52px) 60px; }
+.checkin-desk .checkin-row:hover .checkin-text { color: var(--accent-strong); }

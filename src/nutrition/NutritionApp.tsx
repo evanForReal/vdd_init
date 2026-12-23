@@ -4,6 +4,7 @@ import { DayPage } from "./pages/DayPage";
 import { PlanPage } from "./pages/PlanPage";
 import { TargetsPage } from "./pages/TargetsPage";
 import { GalleryPage } from "./pages/GalleryPage";
+import { go } from "../desktop/env";
 import { NutritionBottomNav, type NutritionTab } from "./NutritionBottomNav";
 
 export function NutritionApp({ onBack }: { onBack: () => void }) {
@@ -14,6 +15,9 @@ export function NutritionApp({ onBack }: { onBack: () => void }) {
       <div className="app-shell">
         <button className="back-btn" onClick={onBack} aria-label="Back to home">
           ‹ Home
+        </button>
+        <button className="back-btn checkin-link" onClick={() => go("checkin")}>
+          check-ins
         </button>
         <main className="app-main">
           {tab === "day" && <DayPage />}

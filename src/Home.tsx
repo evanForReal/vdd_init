@@ -13,6 +13,7 @@ export function Home({
   onEnterBetterD,
   onEnterBlog,
   onEnterAudiobook,
+  onEnterCheckin,
 }: {
   onEnterWorkout: () => void;
   onEnterNutrition: () => void;
@@ -20,6 +21,7 @@ export function Home({
   onEnterBetterD: () => void;
   onEnterBlog: () => void;
   onEnterAudiobook: () => void;
+  onEnterCheckin: () => void;
 }) {
   const desktop = useDesktop();
   const [showBookmarks, setShowBookmarks] = useState(false);
@@ -34,6 +36,7 @@ export function Home({
     { key: "d", label: "d", name: "languages", cls: "orb-bd", open: onEnterBetterD, archived: true },
     { key: "w", label: "w", name: "writing", cls: "orb-blog", open: onEnterBlog },
     { key: "a", label: "a", name: "audiobooks", cls: "orb-ab", open: onEnterAudiobook },
+    { key: "c", label: "c", name: "check-ins", cls: "orb-ci", open: onEnterCheckin },
   ];
 
   if (showBookmarks) {

@@ -4,12 +4,14 @@ import { NutritionApp } from "./nutrition/NutritionApp";
 import { TdApp } from "./td/TdApp";
 import { BetterDApp } from "./betterd/BetterDApp";
 import { JournalApp } from "./journal/JournalApp";
+import { CheckinApp } from "./checkin/CheckinApp";
 import { AudiobookApp } from "./audiobook/AudiobookApp";
 import { go, useRoute } from "./desktop/env";
 import { BookmarksProvider } from "./context/BookmarksContext";
 
 export default function App() {
-  const mode = useRoute().split("/")[0];
+  const route = useRoute();
+  const mode = route.split("/")[0];
 
   return (
     <BookmarksProvider>
@@ -25,6 +27,8 @@ export default function App() {
         <JournalApp onBack={() => go("")} />
       ) : mode === "audiobook" ? (
         <AudiobookApp onBack={() => go("")} />
+      ) : mode === "checkin" ? (
+        <CheckinApp route={route} onBack={() => go("")} />
       ) : (
         <Home
           onEnterWorkout={() => go("workout")}
@@ -33,6 +37,7 @@ export default function App() {
           onEnterBetterD={() => go("betterd")}
           onEnterBlog={() => go("journal")}
           onEnterAudiobook={() => go("audiobook")}
+          onEnterCheckin={() => go("checkin")}
         />
       )}
     </BookmarksProvider>

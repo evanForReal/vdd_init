@@ -1184,6 +1184,18 @@ body.sheet-open .app-main {
   );
 }
 
+.orb-ci,
+.orb-ci:hover,
+.orb-ci:active,
+.orb-ci:focus,
+.orb-ci:focus-visible {
+  background: radial-gradient(
+    circle at 35% 30%,
+    rgba(214, 186, 110, 0.4),
+    rgba(214, 186, 110, 0.1) 70%
+  );
+}
+
 .orb-label {
   font-family: var(--serif);
   font-size: 22px;
@@ -4125,3 +4137,33 @@ body.sheet-open .app-main {
 .app-shell .journal-bar { flex-wrap: wrap; }
 .app-shell .journal-bar .journal-status { order: -1; flex: 0 0 100%; }
 .app-shell .journal-bar .journal-status:empty { display: none; }
+
+/* ---------- Check-ins ---------- */
+
+.back-btn.checkin-link { left: auto; right: 14px; padding: 7px 14px; }
+.checkin-write { justify-content: center; }
+.checkin-question { margin: 0 0 22px; font-family: var(--serif); font-size: 27px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
+.checkin-question label { text-transform: none; }
+.checkin input.text-field { font-size: 17px; text-transform: none; }
+.checkin input[type="date"], .checkin input[type="time"] { min-height: 46px; }
+.checkin .primary-btn:disabled { opacity: 0.45; }
+.checkin-via { display: flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 6px; font-size: 14px; color: var(--text-dim); }
+.checkin-via input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.checkin-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.checkin .today-date { margin: 0; }
+.checkin-day h2 { margin: 24px 0 4px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.checkin-row { display: flex; align-items: baseline; gap: 14px; width: 100%; padding: 13px 0; border: 0; border-bottom: 1px solid var(--border-soft); background: none; color: var(--text); font-size: 16px; text-align: left; }
+.checkin-row time { flex: 0 0 66px; font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.checkin-row small { font-size: 12px; color: var(--text-dim); }
+.checkin-text { flex: 1; min-width: 0; overflow-wrap: anywhere; text-transform: none; }
+.checkin-delete { align-self: center; min-height: 44px; margin-top: 8px; }
+.checkin-range { display: flex; gap: 12px; }
+.checkin-range label { flex: 1; min-width: 0; }
+.checkin-range .text-field { width: 100%; }
+.checkin-preview { max-height: 30vh; overflow: auto; margin: 16px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--sans); color: var(--text-dim); text-transform: none; user-select: text; -webkit-user-select: text; }
+.checkin-siri { margin: 14px 0 10px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.checkin-siri p { margin: 0; font-size: 14px; color: var(--text-dim); }
+.checkin-siri strong { display: block; margin: 8px 0 12px; font-family: var(--serif); font-size: 19px; line-height: 1.35; }
+.checkin-siri .hint { font-size: 13px; line-height: 1.5; }
+.checkin .hint { color: var(--text-dim); line-height: 1.5; }
+.checkin-sync { margin-top: 22px; }
