@@ -14,6 +14,7 @@
 
 .desk-hero { position: relative; height: 100dvh; min-height: 620px; overflow: hidden; }
 .desk-hero-back { position: absolute; inset: -28px; }
+.desk-hero-back .desk-painting { object-position: 50% 30%; } /* what little is cropped comes mostly off the bottom */
 .desk-hero-scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(21, 18, 15, 0.5), rgba(21, 18, 15, 0.12) 38%, rgba(21, 18, 15, 0.78)), linear-gradient(90deg, rgba(21, 18, 15, 0.6), transparent 55%); }
 .desk-hero-front { position: absolute; inset: 0; display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; align-items: center; padding: 0 clamp(40px, 6vw, 96px); }
 .desk-hero h1 { margin: 0; max-width: 7.5em; font-family: var(--serif); font-size: clamp(46px, 5.6vw, 92px); font-weight: 500; line-height: 1.02; letter-spacing: -0.025em; color: var(--text); text-shadow: 0 4px 40px rgba(0, 0, 0, 0.45); }

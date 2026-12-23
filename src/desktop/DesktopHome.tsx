@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { motion, useScroll, useTransform, type MotionValue } from "framer-motion";
-import { artworkImageUrl, pickArtwork, type Artwork } from "../data/artworks";
+import { ARTWORKS, artworkImageUrl, pickArtwork, type Artwork } from "../data/artworks";
+import artworkSizes from "../data/artwork-sizes.json";
 import { Lightbox } from "../components/Lightbox";
 import { useBookmarks } from "../context/BookmarksContext";
 import { POSTS } from "../journal/posts";
@@ -11,6 +12,21 @@ import { Drift, Painting, Tilt, usePointer } from "./motion";
 import { OrbField, type FieldOrb } from "./OrbField";
 
 const WALL = 9;
+// Pixel size of each bundled painting. One that isn't listed is left off this page.
+const SIZES = artworkSizes as unknown as Record<string, [number, number] | undefined>;
+const ratio = (a: Artwork) => { const s = SIZES[a.id]; return s ? s[0] / s[1] : 0; };
+// Wide enough to fill a Mac window without losing its subject, and large enough to stay sharp.
+const fillsWindow = (a: Artwork) => ratio(a) >= 1.25 && ratio(a) <= 2.4 && SIZES[a.id]![0] >= 1400;
+const fitsWall = (a: Artwork) => ratio(a) >= 0.55 && ratio(a) <= 2.6;
+
+// The day's painting if it suits, else the next pick for that day that does.
+function pickWhere(seed: string, ok: (a: Artwork) => boolean): Artwork {
+  for (let i = 0; i < 400; i++) {
+    const a = pickArtwork(i ? `${seed}-${i}` : seed);
+    if (ok(a)) return a;
+  }
+  return ARTWORKS.find(ok) ?? pickArtwork(seed);
+}
 const credit = (a: Artwork) => `${a.artist}, ${a.year} · ${a.museum}`;
 
 export function DesktopHome({ orbs, onBookmarks, onArchive }: { orbs: FieldOrb[]; onBookmarks: () => void; onArchive: () => void }) {
@@ -23,14 +39,21 @@ export function DesktopHome({ orbs, onBookmarks, onArchive }: { orbs: FieldOrb[]
   const [open, setOpen] = useState<Artwork | null>(null);
   const { isBookmarked, toggleBookmark } = useBookmarks();
 
-  const art = useMemo(() => pickArtwork(`home-${day}`), [day]);
-  const pieces = useMemo(() => {
+  const art = useMemo(() => pickWhere(`home-${day}`, fillsWindow), [day]);
+  const columns = useMemo(() => {
     const out: Artwork[] = [];
     for (let i = 0; out.length < WALL && i < 200; i++) {
       const a = pickArtwork(`wall-${i}-${day}`);
-      if (a.id !== art.id && !out.includes(a)) out.push(a);
+      if (a.id !== art.id && !out.includes(a) && fitsWall(a)) out.push(a);
     }
-    return out;
+    // uncropped pieces differ in height: each goes to the column that is shortest so far
+    const cols = [0, 1, 2].map(() => ({ height: 0, items: [] as Artwork[] }));
+    for (const a of out) {
+      const c = cols.reduce((x, y) => (y.height < x.height ? y : x));
+      c.items.push(a);
+      c.height += 1 / ratio(a);
+    }
+    return cols.map((c) => c.items);
   }, [day, art]);
   const drafts = useMemo(() => {
     const s = load();
@@ -116,11 +139,11 @@ export function DesktopHome({ orbs, onBookmarks, onArchive }: { orbs: FieldOrb[]
       </section>
 
       <section className="desk-wall" ref={wall}>
-        {[0, 1, 2].map((c) => (
+        {columns.map((items, c) => (
           <Column key={c} progress={w} travel={still ? 0 : [-60, 130, -170][c]}>
-            {pieces.filter((_, i) => i % 3 === c).map((a, i) => (
+            {items.map((a) => (
               <Tilt key={a.id} max={4}>
-                <button className="desk-piece" style={{ aspectRatio: ["4 / 5", "1 / 1", "5 / 4"][(i + c) % 3] }} onClick={() => setOpen(a)}>
+                <button className="desk-piece" style={{ aspectRatio: ratio(a) }} onClick={() => setOpen(a)}>
                   <Painting art={a} />
                   <span><em>{a.title}</em>{credit(a)}</span>
                 </button>
