@@ -4145,7 +4145,7 @@ body.sheet-open .app-main {
 .checkin-question { margin: 0 0 22px; font-family: var(--serif); font-size: 27px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 .checkin-question label { text-transform: none; }
 .checkin input.text-field { font-size: 17px; text-transform: none; }
-.checkin input[type="date"], .checkin input[type="time"] { min-height: 46px; }
+.checkin input[type="date"] { min-height: 46px; }
 .checkin .primary-btn:disabled { opacity: 0.45; }
 .checkin-via { display: flex; align-items: center; gap: 9px; min-height: 44px; margin-top: 6px; font-size: 14px; color: var(--text-dim); }
 .checkin-via input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
@@ -4161,9 +4161,8 @@ body.sheet-open .app-main {
 .checkin-range label { flex: 1; min-width: 0; }
 .checkin-range .text-field { width: 100%; }
 .checkin-preview { max-height: 30vh; overflow: auto; margin: 16px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.6 var(--sans); color: var(--text-dim); text-transform: none; user-select: text; -webkit-user-select: text; }
-.checkin-siri { margin: 14px 0 10px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
-.checkin-siri p { margin: 0; font-size: 14px; color: var(--text-dim); }
-.checkin-siri strong { display: block; margin: 8px 0 12px; font-family: var(--serif); font-size: 19px; line-height: 1.35; }
-.checkin-siri .hint { font-size: 13px; line-height: 1.5; }
+.checkin-setup { margin-bottom: 10px; font-size: 14px; line-height: 1.5; color: var(--text-dim); }
+.checkin-setup .primary-btn { display: block; text-align: center; text-decoration: none; }
+.checkin-setup summary { min-height: 44px; padding-top: 12px; cursor: pointer; }
 .checkin .hint { color: var(--text-dim); line-height: 1.5; }
 .checkin-sync { margin-top: 22px; }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Sheet } from "../components/Sheet";
 import { go, useDesktop } from "../desktop/env";
 import { formatDateLong, toISODate, todayISO } from "../utils/date";
+import { TIMES } from "./times.mjs";
 import { DEFAULT_QUESTION, addNote, deleteNote, editNote, getState, mutate, presumedVia, setPrefs, useCheckins, type CheckNote, type Via } from "./store";
 import { syncNow, syncTarget } from "./sync";
 
@@ -232,15 +233,24 @@ function SettingsPage({ status }: { status: string }) {
       <h1 className="today-date">reminder</h1>
       <div className="form">
         <label className="field-label" htmlFor="checkin-time">once a day, at</label>
-        <input id="checkin-time" className="text-field" type="time" value={prefs.time} onChange={(e) => saved(setPrefs({ time: e.target.value }))} />
+        <select id="checkin-time" className="text-field" value={prefs.time} onChange={(e) => saved(setPrefs({ time: e.target.value }))}>
+          <option value="">no reminder</option>
+          {TIMES.map((t) => <option key={t} value={t}>{spoken(t)}</option>)}
+        </select>
         {prefs.time && (
-          <div className="checkin-siri">
-            <p>say this to siri once:</p>
-            <strong>“remind me every day at {spoken(prefs.time)} to check in”</strong>
+          <div className="checkin-setup">
+            <a className="primary-btn" href={`./reminders/${prefs.time.replace(":", "")}.ics`}>add to calendar</a>
             <p className="hint">
-              it lands in apple reminders, which rings on your phone, and on your mac if both use the same icloud account.
-              snooze it from the notification, or ignore it: it waits there until you tick it off. to move it or stop it, change or delete it in reminders.
+              adds a daily event called “check-in” with an alert. pick a calendar only you can see, and check that its alert says “at time of event”.
+              to move it or stop it, delete the event and all future ones.
             </p>
+            <details>
+              <summary>i'd rather be able to snooze it</summary>
+              <p className="hint">
+                skip the calendar and say to siri: “remind me every day at {spoken(prefs.time)} to check in”.
+                apple reminders can snooze, but keeps an ignored one on its list until you tick it.
+              </p>
+            </details>
           </div>
         )}
 
